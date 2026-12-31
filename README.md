@@ -1,7 +1,9 @@
 # invaders-blood
 
 Space Invaders experimental escrito entero en [Blood](https://blood-lang.org) y compilado a
-WebAssembly. El navegador solo aporta canvas, teclado y reloj: la simulación, las colisiones y el
+WebAssembly.
+
+**Jugar: <https://jlmarting.github.io/invaders-blood/>** El navegador solo aporta canvas, teclado y reloj: la simulación, las colisiones y el
 dibujo (framebuffer RGBA de 800 × 600) ocurren dentro del módulo `game.wasm`.
 
 ## Requisitos
