@@ -383,3 +383,60 @@ test "el planificador lanza kamikazes tras su periodo" {
     for k in 0..230 { let _ = k; step(mut s, 0u32) }
     assert divers_alive(s) > 0u8
 }
+
+test "una bala que roza la esquina del bunker solo toca esa celda" {
+    let s = playing(1u32)
+    let (ox, oy) = shield_origin(0u8)
+    // Esquina inferior derecha: solo cae dentro la celda (21, 15).
+    let box = (ox + SHIELD_W - 3i32, oy + SHIELD_H - 2i32, 3i32, 2i32)
+    assert shield_collision(s, box) is .Some((0u8, 21u8, 15u8))
+    damage_shield(mut s, 0u8, 21u8, 15u8, BITE_SHOT)
+    assert !shield_cell(s, 0u8, 21u8, 15u8)
+    assert !shield_cell(s, 0u8, 20u8, 14u8)
+    assert shield_cell(s, 0u8, 18u8, 14u8)
+}
+
+test "un AABB fuera de toda rejilla no colisiona" {
+    let s = playing(1u32)
+    let (ox, oy) = shield_origin(0u8)
+    assert shield_collision(s, (ox - 10i32, oy - 10i32, 4i32, 4i32)) is .None
+    assert shield_collision(s, (ox + SHIELD_W + 2i32, oy, 4i32, 4i32)) is .None
+}
+
+test "con una sola columna con vivos, todos los kamikazes salen de ella" {
+    let s = playing_mode(1u32, true)
+    for i in 0..ALIENS {
+        if (i % COLS) != 3u8 { set_alien(mut s, i, false) }
+    }
+    assert live_columns(s) == 1u8
+    assert nth_live_column(s, 0u8) == 3u8
+    let expected = (s.fx / SUB) + 3i32 * 40i32
+    launch_dive(mut s)
+    assert divers_alive(s) == 3u8
+    for i in 0..DIVERS {
+        if s.divers[i].active {
+            assert (s.divers[i].x / SUB) == expected
+        }
+    }
+}
+
+test "el hash distingue un kamikaze activo del mismo estado sin el" {
+    let s = playing_mode(1u32, true)
+    let h0 = hash(s)
+    s.divers[2u64].active = true
+    assert hash(s) != h0
+}
+
+test "el hash distingue un temporizador de marcha" {
+    let s = playing(1u32)
+    let h0 = hash(s)
+    s.march_timer = 1u8
+    assert hash(s) != h0
+}
+
+test "el hash distingue un disparo enemigo activo" {
+    let s = playing(1u32)
+    let h0 = hash(s)
+    s.shots[7u64].active = true
+    assert hash(s) != h0
+}

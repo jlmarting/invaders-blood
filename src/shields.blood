@@ -1,0 +1,72 @@
+/// Búnkeres destruibles: silueta, reconstrucción, daño por impacto y colisión de cajas.
+namespace invaders
+
+/// Silueta del búnker: esquinas superiores redondeadas y puerta en el centro de la base.
+fn shield_shape(cx: u8, cy: u8) -> bool {
+    if cy == 0u8 { return cx >= 6u8 && cx <= 15u8 }
+    if cy == 1u8 { return cx >= 4u8 && cx <= 17u8 }
+    if cy == 2u8 { return cx >= 3u8 && cx <= 18u8 }
+    if cy == 3u8 { return cx >= 2u8 && cx <= 19u8 }
+    if cy == 4u8 { return cx >= 1u8 && cx <= 20u8 }
+    if cy >= 14u8 && cx >= 10u8 && cx <= 11u8 { return false }
+    true
+}
+
+/// Reconstruye los cuatro búnkeres con su silueta intacta.
+pub fn build_shields(mut s: State) {
+    for b in 0..BUNKERS {
+        for cy in 0..SHIELD_ROWS {
+            for cx in 0..SHIELD_COLS {
+                set_shield_cell(mut s, b, cx, cy, shield_shape(cx, cy))
+            }
+        }
+    }
+}
+
+/// Destruye un cuadrado de celdas (`bite` de semiancho) centrado en el impacto.
+pub fn damage_shield(mut s: State, b: u8, cx: u8, cy: u8, bite: i32) {
+    let side = bite * 2i32 + 1i32
+    for dy in 0..side {
+        for dx in 0..side {
+            let x = cx.to_i32() + dx - bite
+            let y = cy.to_i32() + dy - bite
+            if x >= 0i32 && y >= 0i32
+                && x < SHIELD_COLS.to_i32() && y < SHIELD_ROWS.to_i32() {
+                set_shield_cell(mut s, b, x.to_u8(), y.to_u8(), false)
+            }
+        }
+    }
+}
+
+/// Búnker cuyo rectángulo solapa la caja dada, si alguno.
+pub fn shield_at(box: (i32, i32, i32, i32)) -> Option<u8> {
+    for b in 0..BUNKERS {
+        let (ox, oy) = shield_origin(b)
+        if overlaps(box, (ox, oy, SHIELD_W, SHIELD_H)) { return Option.Some(b) }
+    }
+    Option.None
+}
+
+/// Si la caja toca alguna celda viva del búnker, devuelve el punto de impacto.
+///
+/// El AABB en píxeles se traduce a un rango de celdas y se barre fila por fila, de izquierda a
+/// derecha, así que el punto de impacto es estable y no depende del tamaño del proyectil.
+pub fn shield_collision(s: State, box: (i32, i32, i32, i32)) -> Option<(u8, u8, u8)> {
+    if shield_at(box) is .Some(b) {
+        let (ox, oy) = shield_origin(b)
+        let (x, y, w, h) = box
+        let cx0 = std.num.max(0i32, (x - ox) / CELL)
+        let cy0 = std.num.max(0i32, (y - oy) / CELL)
+        let cx1 = std.num.min(SHIELD_COLS.to_i32() - 1i32, (x + w - 1i32 - ox) / CELL)
+        let cy1 = std.num.min(SHIELD_ROWS.to_i32() - 1i32, (y + h - 1i32 - oy) / CELL)
+        if cx1 < cx0 || cy1 < cy0 { return Option.None }
+        for cy in cy0..=cy1 {
+            for cx in cx0..=cx1 {
+                if shield_cell(s, b, cx.to_u8(), cy.to_u8()) {
+                    return Option.Some((b, cx.to_u8(), cy.to_u8()))
+                }
+            }
+        }
+    }
+    Option.None
+}

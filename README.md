@@ -43,11 +43,13 @@ web/index.html ──► web/host.js ──► web/game.wasm (Blood)
 
 | Fichero | Responsabilidad |
 |---|---|
-| `src/entities.blood` | Struct `State` (`@repr(C)`), constantes y geometría de colisión |
+| `src/entities.blood` | Struct `State` y `Diver` (`@repr(C)`), constantes, geometría y bitmask de búnkeres |
 | `src/rng.blood` | xorshift32 determinista |
-| `src/game.blood` | Reglas: cañón, disparos, formación, búnkeres, vidas, oleadas, hash de estado |
+| `src/game.blood` | Orquesta el tick: menú, cañón, disparos, formación, oleada, fuego enemigo, eventos y hash |
+| `src/shields.blood` | Búnkeres: silueta, reconstrucción, daño y colisión por celdas |
+| `src/divers.blood` | Kamikazes: desacople de la formación, vuelo y choques |
 | `src/render.blood` | Framebuffer RGBA, rectángulos, sprites de bits y fuente 5 × 7 |
-| `src/main.blood` | Los siete exports WebAssembly |
+| `src/main.blood` | Los ocho exports WebAssembly |
 | `web/audio.js` | Síntesis Web Audio de los eventos que emite Blood |
 
 ### ABI
@@ -104,11 +106,17 @@ el mismo guion de teclas son idénticas; los tests lo verifican con 600 ticks.
 ## Tests
 
 ```sh
-make test     # blood test src/  (45 tests)
-make check    # blood check
-make lint     # blood lint
-make verify   # todo lo anterior + build wasm
+make test          # blood test src/  (51 tests)
+make check         # blood check
+make lint          # blood lint
+make check-exports # cada @export tiene su símbolo en package.blood
+make verify        # todo lo anterior + build wasm
 ```
+
+## Depuración
+
+Abre `http://localhost:8080/?debug` y tendrás `globalThis.__invaders` en la consola con `exports`,
+`statePtr`, `framePtr` y `audio`. Sin ese parámetro el host no expone nada.
 
 ## Licencia
 

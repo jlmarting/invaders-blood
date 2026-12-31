@@ -1,8 +1,8 @@
-/// Reglas del juego: menú de modo, movimiento del cañón, disparos, formación, kamikazes,
-/// búnkeres, vidas y oleadas. Todo entero y con PRNG explícito: un tick = una llamada a `step`.
+/// Reglas del juego: menú de modo, movimiento del cañón, disparos, formación, oleada, fuego
+/// enemigo, eventos y huella de estado. Un tick de simulación = una llamada a `step`.
 namespace invaders
 
-/// Partida nueva: vuelve al menú de selección de modo.
+/// Partida nueva: vuelve al menú de selección de modo, conservando el cursor.
 pub fn reset(mut s: State, seed: u32) {
     let keep = s.menu
     s = State {}
@@ -20,7 +20,7 @@ pub fn begin(mut s: State, mode: u8) {
     s.events = s.events | EV_INTRO
 }
 
-/// Un tick de simulación (1/30 s).
+/// Un tick de simulación (1/30 s). El orden de las fases es parte del contrato.
 pub fn step(mut s: State, keys: u32) {
     s.tick += 1u32
     s.anim += 1u8
@@ -70,77 +70,6 @@ fn menu_step(mut s: State, keys: u32) {
     if (keys & KEY_LEFT) != 0u32 { s.menu = MODE_NORMAL }
     if (keys & KEY_RIGHT) != 0u32 { s.menu = MODE_AGGRESSIVE }
     if (keys & KEY_FIRE) != 0u32 { begin(mut s, s.menu) }
-}
-
-// --- Búnkeres ---------------------------------------------------------------
-
-/// Silueta del búnker: esquinas superiores redondeadas y puerta en el centro de la base.
-fn shield_shape(cx: u8, cy: u8) -> bool {
-    if cy == 0u8 { return cx >= 6u8 && cx <= 15u8 }
-    if cy == 1u8 { return cx >= 4u8 && cx <= 17u8 }
-    if cy == 2u8 { return cx >= 3u8 && cx <= 18u8 }
-    if cy == 3u8 { return cx >= 2u8 && cx <= 19u8 }
-    if cy == 4u8 { return cx >= 1u8 && cx <= 20u8 }
-    if cy >= 14u8 && cx >= 10u8 && cx <= 11u8 { return false }
-    true
-}
-
-fn build_shields(mut s: State) {
-    for b in 0..BUNKERS {
-        for cy in 0..SHIELD_ROWS {
-            for cx in 0..SHIELD_COLS {
-                set_shield_cell(mut s, b, cx, cy, shield_shape(cx, cy))
-            }
-        }
-    }
-}
-
-/// Destruye un cuadrado de celdas (`bite` de semiancho) centrado en el impacto.
-pub fn damage_shield(mut s: State, b: u8, cx: u8, cy: u8, bite: i32) {
-    let side = bite * 2i32 + 1i32
-    for dy in 0..side {
-        for dx in 0..side {
-            let x = cx.to_i32() + dx - bite
-            let y = cy.to_i32() + dy - bite
-            if x >= 0i32 && y >= 0i32
-                && x < SHIELD_COLS.to_i32() && y < SHIELD_ROWS.to_i32() {
-                set_shield_cell(mut s, b, x.to_u8(), y.to_u8(), false)
-            }
-        }
-    }
-}
-
-/// Búnker cuyo rectángulo solapa la caja dada, si alguno.
-pub fn shield_at(box: (i32, i32, i32, i32)) -> Option<u8> {
-    for b in 0..BUNKERS {
-        let (ox, oy) = shield_origin(b)
-        if overlaps(box, (ox, oy, SHIELD_W, SHIELD_H)) { return Option.Some(b) }
-    }
-    Option.None
-}
-
-/// Celda del búnker bajo un punto en píxeles.
-fn cell_at(b: u8, x: i32, y: i32) -> (u8, u8) {
-    let (ox, oy) = shield_origin(b)
-    let cx = (x - ox) / CELL
-    let cy = (y - oy) / CELL
-    (cx.to_u8(), cy.to_u8())
-}
-
-/// Si la caja toca alguna celda viva del búnker, devuelve el punto de impacto.
-pub fn shield_collision(s: State, box: (i32, i32, i32, i32)) -> Option<(u8, u8, u8)> {
-    if shield_at(box) is .Some(b) {
-        let (x, y, w, h) = box
-        for py in y..(y + h) {
-            for px in x..(x + w) {
-                let (cx, cy) = cell_at(b, px, py)
-                if cx < SHIELD_COLS && cy < SHIELD_ROWS && shield_cell(s, b, cx, cy) {
-                    return Option.Some((b, cx, cy))
-                }
-            }
-        }
-    }
-    Option.None
 }
 
 // --- Jugador ----------------------------------------------------------------
@@ -281,102 +210,13 @@ fn next_wave(mut s: State) {
     s.frame = 0u8
     s.shot = Bullet {}
     for i in 0..ESHOTS { s.shots[i].active = false }
-    for i in 0..DIVERS { s.divers[i] = Diver {} }
-    s.dive_timer = DIVE_PERIOD.to_u16()
+    reset_divers(mut s)
     build_shields(mut s)
-}
-
-// --- Kamikazes --------------------------------------------------------------
-
-pub fn divers_alive(s: State) -> u8 {
-    let n = 0u8
-    for i in 0..DIVERS {
-        if s.divers[i].active { n += 1u8 }
-    }
-    n
-}
-
-fn free_diver_slot(s: State) -> Option<u64> {
-    for i in 0..DIVERS {
-        if !s.divers[i].active { return Option.Some(i) }
-    }
-    Option.None
-}
-
-/// Ticks entre lanzamientos: más frecuentes según avanza la oleada.
-pub fn dive_period(s: State) -> u16 {
-    let p = DIVE_PERIOD - (s.wave.to_i32() - 1i32) * 20i32
-    std.num.max(DIVE_PERIOD_MIN, p).to_u16()
-}
-
-fn dive_scheduler(mut s: State) {
-    if s.mode != MODE_AGGRESSIVE { return }
-    if s.dive_timer > 0u16 {
-        s.dive_timer -= 1u16
-        return
-    }
-    launch_dive(mut s)
-    s.dive_timer = dive_period(s)
-}
-
-/// Desacopla hasta `DIVE_GROUP` marcianos de una columna al azar y los lanza hacia el jugador.
-pub fn launch_dive(mut s: State) {
-    if free_diver_slot(s) is .None { return }
-    s.rng = next(s.rng)
-    let col = below(s.rng, COLS.to_u32()).to_u8()
-    let taken = 0u8
-    let row = ROWS
-    while row > 0u8 && taken < DIVE_GROUP {
-        row -= 1u8
-        let i = row * COLS + col
-        if alien_alive(s, i) {
-            if free_diver_slot(s) is .Some(slot) {
-                if alien_box(s, i) is .Some((ax, ay, aw, _)) {
-                    s.divers[slot].active = true
-                    s.divers[slot].x = ax * SUB
-                    s.divers[slot].y = ay * SUB
-                    s.divers[slot].vy = DIVE_SPEED
-                    s.divers[slot].vx = if s.player_x < ax * SUB { -DIVE_DRIFT } else { DIVE_DRIFT }
-                    s.divers[slot].kind = row
-                    let _ = aw
-                    set_alien(mut s, i, false)
-                    taken += 1u8
-                }
-            }
-        }
-    }
-    if taken > 0u8 { s.events = s.events | EV_DIVE }
-}
-
-fn move_divers(mut s: State) {
-    for i in 0..DIVERS {
-        if !s.divers[i].active { continue }
-        s.divers[i].y += s.divers[i].vy
-        s.divers[i].x += s.divers[i].vx
-        let max = (W - ALIEN_W) * SUB
-        if s.divers[i].x < 0i32 { s.divers[i].x = 0i32 }
-        if s.divers[i].x > max { s.divers[i].x = max }
-        if s.divers[i].y > H * SUB {
-            s.divers[i].active = false
-            continue
-        }
-        let box = diver_box(s, i)
-        if shield_collision(s, box) is .Some((b, cx, cy)) {
-            damage_shield(mut s, b, cx, cy, BITE_DIVE)
-            s.divers[i].active = false
-            s.events = s.events | EV_KAMIKAZE
-            continue
-        }
-        if s.player_alive && overlaps(box, player_box(s)) {
-            s.divers[i].active = false
-            s.events = s.events | EV_KAMIKAZE
-            hurt_player(mut s)
-        }
-    }
 }
 
 // --- Fuego enemigo ----------------------------------------------------------
 
+/// Probabilidad de disparo por tick, sobre 1000. El agresivo dispara mucho más.
 fn fire_threshold(s: State) -> u32 {
     if s.mode == MODE_AGGRESSIVE {
         60u32 + s.wave.to_u32() * 8u32
@@ -392,6 +232,7 @@ fn free_shot_slot(s: State) -> Option<u64> {
     Option.None
 }
 
+/// Primera línea de una columna: el marciano vivo más bajo. Es el único que puede disparar.
 pub fn lowest_in_col(s: State, col: u8) -> Option<u8> {
     for k in 0..ROWS {
         let row = ROWS - 1u8 - k
@@ -401,7 +242,6 @@ pub fn lowest_in_col(s: State, col: u8) -> Option<u8> {
     Option.None
 }
 
-/// Solo dispara la primera línea: el marciano más bajo de cada columna.
 fn enemy_fire(mut s: State) {
     s.rng = next(s.rng)
     if below(s.rng, 1000u32) >= fire_threshold(s) { return }
@@ -467,30 +307,48 @@ pub fn take_events(mut s: State) -> u32 {
     ev
 }
 
-/// FNV-1a sobre todo el estado. Dos partidas con el mismo guion dan el mismo hash.
+/// FNV-1a sobre **todos** los campos del estado. Dos partidas con el mismo guion dan el mismo
+/// hash, y cualquier diferencia real (un kamikaze activo, un temporizador) lo cambia.
 pub fn hash(s: State) -> u64 {
     let h = 0xCBF2_9CE4_8422_2325u64
     let p = 0x0000_0100_0000_01B3u64
     h = (h ^ s.status.to_u64()).wrapping_mul(p)
     h = (h ^ s.mode.to_u64()).wrapping_mul(p)
+    h = (h ^ s.menu.to_u64()).wrapping_mul(p)
     h = (h ^ s.lives.to_u64()).wrapping_mul(p)
-    h = (h ^ s.score.to_u64()).wrapping_mul(p)
     h = (h ^ s.wave.to_u64()).wrapping_mul(p)
+    h = (h ^ s.timer.to_u64()).wrapping_mul(p)
+    h = (h ^ s.score.to_u64()).wrapping_mul(p)
+    h = (h ^ s.rng.to_u64()).wrapping_mul(p)
     h = (h ^ s.tick.to_u64()).wrapping_mul(p)
+    h = (h ^ s.player_x.to_u64()).wrapping_mul(p)
+    h = (h ^ bit(s.player_alive)).wrapping_mul(p)
+    h = (h ^ s.player_respawn.to_u64()).wrapping_mul(p)
     h = (h ^ s.fx.to_u64()).wrapping_mul(p)
     h = (h ^ s.fy.to_u64()).wrapping_mul(p)
     h = (h ^ s.dir.to_u64()).wrapping_mul(p)
-    h = (h ^ s.player_x.to_u64()).wrapping_mul(p)
+    h = (h ^ s.frame.to_u64()).wrapping_mul(p)
+    h = (h ^ s.anim.to_u64()).wrapping_mul(p)
+    h = (h ^ s.events.to_u64()).wrapping_mul(p)
+    h = (h ^ s.march_step.to_u64()).wrapping_mul(p)
+    h = (h ^ s.march_timer.to_u64()).wrapping_mul(p)
+    h = (h ^ s.dive_timer.to_u64()).wrapping_mul(p)
     h = (h ^ s.aliens[0u64]).wrapping_mul(p)
+    h = (h ^ bit(s.shot.active)).wrapping_mul(p)
     h = (h ^ s.shot.x.to_u64()).wrapping_mul(p)
     h = (h ^ s.shot.y.to_u64()).wrapping_mul(p)
     for i in 0..ESHOTS {
+        h = (h ^ bit(s.shots[i].active)).wrapping_mul(p)
         h = (h ^ s.shots[i].x.to_u64()).wrapping_mul(p)
         h = (h ^ s.shots[i].y.to_u64()).wrapping_mul(p)
     }
     for i in 0..DIVERS {
+        h = (h ^ bit(s.divers[i].active)).wrapping_mul(p)
         h = (h ^ s.divers[i].x.to_u64()).wrapping_mul(p)
         h = (h ^ s.divers[i].y.to_u64()).wrapping_mul(p)
+        h = (h ^ s.divers[i].vx.to_u64()).wrapping_mul(p)
+        h = (h ^ s.divers[i].vy.to_u64()).wrapping_mul(p)
+        h = (h ^ s.divers[i].kind.to_u64()).wrapping_mul(p)
     }
     for i in 0..24u64 {
         h = (h ^ s.shields[i]).wrapping_mul(p)

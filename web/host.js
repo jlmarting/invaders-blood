@@ -80,8 +80,10 @@ async function boot() {
   const seed = (Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0
   e.inv_init(statePtr, seed)
 
-  // Punto de inspección para depurar desde la consola (no lo usa el bucle).
-  globalThis.__invaders = { exports: e, statePtr, framePtr, frameLen, audio }
+  // Punto de inspección para depurar desde la consola; solo con `?debug` en la URL.
+  if (new URLSearchParams(location.search).has('debug')) {
+    globalThis.__invaders = { exports: e, statePtr, framePtr, frameLen, audio }
+  }
 
   bindInput()
   const image = new ImageData(W, H)

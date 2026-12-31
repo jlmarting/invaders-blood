@@ -298,6 +298,11 @@ pub fn cell_box(b: u8, cx: u8, cy: u8) -> (i32, i32, i32, i32) {
     (ox + cx.to_i32() * CELL, oy + cy.to_i32() * CELL, CELL, CELL)
 }
 
+/// Bool como 0/1, para sumarlo a una huella.
+pub fn bit(b: bool) -> u64 {
+    if b { 1u64 } else { 0u64 }
+}
+
 pub fn overlaps(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
     let (ax, ay, aw, ah) = a
     let (bx, by, bw, bh) = b

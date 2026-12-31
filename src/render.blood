@@ -116,65 +116,83 @@ pub fn sprite(mut fb: [u8], rows: [u16], x: i32, y: i32, scale: i32, rgb: u32) {
     }
 }
 
-/// Dibuja un texto con la fuente 5x7. Los caracteres sin glifo ocupan su hueco.
+/// Ancho de un texto con la fuente 5 × 7 (un carácter = 5 px + 1 de hueco).
+pub fn text_width(s: str, scale: i32) -> i32 {
+    s.len.to_i32() * 6i32 * scale
+}
+
+/// Pinta un glifo de la fuente 5 × 7 con escala entera.
+fn glyph(mut fb: [u8], x: i32, y: i32, gi: u8, scale: i32, rgb: u32) {
+    for row in 0..7u64 {
+        let bits = FONT[gi.to_u64() * 7u64 + row].to_u32()
+        for col in 0..5u64 {
+            let bit = (bits >> (4u64 - col).to_u32()) & 1u32
+            if bit == 1u32 {
+                rect(
+                    mut fb,
+                    x + col.to_i32() * scale,
+                    y + row.to_i32() * scale,
+                    scale,
+                    scale,
+                    rgb,
+                )
+            }
+        }
+    }
+}
+
+/// Dibuja un texto con la fuente 5 × 7. Los caracteres sin glifo ocupan su hueco.
 pub fn text(mut fb: [u8], x: i32, y: i32, s: str, scale: i32, rgb: u32) {
     let cx = x
     for c in s.chars() {
         let gi = glyph_index(c)
-        if gi != 255u8 {
-            for row in 0..7u64 {
-                let bits = FONT[gi.to_u64() * 7u64 + row].to_u32()
-                for col in 0..5u64 {
-                    let bit = (bits >> (4u64 - col).to_u32()) & 1u32
-                    if bit == 1u32 {
-                        rect(
-                            mut fb,
-                            cx + col.to_i32() * scale,
-                            y + row.to_i32() * scale,
-                            scale,
-                            scale,
-                            rgb,
-                        )
-                    }
-                }
-            }
-        }
+        if gi != 255u8 { glyph(mut fb, cx, y, gi, scale, rgb) }
         cx += 6i32 * scale
     }
 }
 
-/// Dibuja un entero con ceros a la izquierda y `digits` cifras.
+/// Potencias de diez usadas por `number`.
+const POW10: [u32; 8] = [1u32, 10u32, 100u32, 1000u32, 10_000u32, 100_000u32, 1_000_000u32, 10_000_000u32]
+
+/// Dibuja un entero con ceros a la izquierda y `digits` cifras (máximo 8).
 pub fn number(mut fb: [u8], x: i32, y: i32, value: u32, digits: u32, scale: i32, rgb: u32) {
     let cx = x
     for i in 0..digits {
         let shift = digits - 1u32 - i
-        let digit = (value / pow10(shift)) % 10u32
-        let gi = digit.to_u8()
-        for row in 0..7u64 {
-            let bits = FONT[gi.to_u64() * 7u64 + row].to_u32()
-            for col in 0..5u64 {
-                let bit = (bits >> (4u64 - col).to_u32()) & 1u32
-                if bit == 1u32 {
-                    rect(
-                        mut fb,
-                        cx + col.to_i32() * scale,
-                        y + row.to_i32() * scale,
-                        scale,
-                        scale,
-                        rgb,
-                    )
-                }
-            }
-        }
+        let digit = (value / POW10[shift.to_u64()]) % 10u32
+        glyph(mut fb, cx, y, digit.to_u8(), scale, rgb)
         cx += 6i32 * scale
     }
 }
 
-fn pow10(n: u32) -> u32 {
-    let p = 1u32
-    for _ in 0..n { p *= 10u32 }
-    p
-}
+// --- Layout de la interfaz (todo en píxeles lógicos) -------------------------
+const HUD_Y: i32 = 16i32
+const HUD_SCALE: i32 = 2i32
+const HUD_X_SCORE: i32 = 24i32
+const HUD_X_WAVE: i32 = 340i32
+const HUD_X_LIVES: i32 = 640i32
+const HUD_X_MODE: i32 = 24i32
+const HUD_Y_MODE: i32 = 60i32
+/// Separación entre una etiqueta y su cifra.
+const LABEL_GAP: i32 = 12i32
+const HUD_SCORE_DIGITS: u32 = 6u32
+const HUD_WAVE_DIGITS: u32 = 2u32
+const HUD_LIVES_DIGITS: u32 = 1u32
+const READY_SCALE: i32 = 3i32
+const READY_Y: i32 = 300i32
+const OVER_SCALE: i32 = 3i32
+const OVER_Y: i32 = 280i32
+const OVER_HINT_Y: i32 = 340i32
+const MENU_TITLE_SCALE: i32 = 4i32
+const MENU_TITLE_Y: i32 = 120i32
+const MENU_OPT_SCALE: i32 = 3i32
+const MENU_OPT_Y: i32 = 280i32
+const MENU_NORMAL_X: i32 = 170i32
+const MENU_AGGRESSIVE_X: i32 = 470i32
+const MENU_RULE_DY: i32 = 40i32
+const MENU_RULE_H: i32 = 4i32
+const MENU_HINT_SCALE: i32 = 2i32
+const MENU_HINT_Y: i32 = 400i32
 
 /// Pinta la partida completa en el framebuffer.
 pub fn draw(mut fb: [u8], s: State) {
@@ -198,12 +216,9 @@ pub fn draw(mut fb: [u8], s: State) {
 
     // Marcianos
     for i in 0..ALIENS {
-        if alien_box(s, i) is .Some((x, y, w, h)) {
-            let kind = i / COLS
-            let a = if s.frame == 0u8 { 0u8 } else { 1u8 }
-            let rows = alien_sprite(kind, a)
+        if alien_box(s, i) is .Some((x, y, _, _)) {
+            let rows = alien_sprite(i / COLS, s.frame)
             sprite(mut fb, rows, x, y, 2i32, row_color(i / COLS))
-            let _ = (w, h)
         }
     }
 
@@ -236,23 +251,20 @@ pub fn draw(mut fb: [u8], s: State) {
         }
     }
 
-    // HUD
-    text(mut fb, 24i32, 16i32, "SCORE", 2i32, C_TEXT)
-    number(mut fb, 24i32 + 6i32 * 2i32 * 6i32, 16i32, s.score, 6u32, 2i32, C_TEXT)
-    text(mut fb, 340i32, 16i32, "WAVE", 2i32, C_TEXT)
-    number(mut fb, 340i32 + 6i32 * 2i32 * 5i32, 16i32, s.wave.to_u32(), 2u32, 2i32, C_TEXT)
-    text(mut fb, 640i32, 16i32, "LIVES", 2i32, C_TEXT)
-    number(mut fb, 640i32 + 6i32 * 2i32 * 6i32, 16i32, s.lives.to_u32(), 1u32, 2i32, C_TEXT)
+    // HUD: cada cifra arranca donde acaba su etiqueta.
+    hud_field(mut fb, HUD_X_SCORE, "SCORE", s.score, HUD_SCORE_DIGITS)
+    hud_field(mut fb, HUD_X_WAVE, "WAVE", s.wave.to_u32(), HUD_WAVE_DIGITS)
+    hud_field(mut fb, HUD_X_LIVES, "LIVES", s.lives.to_u32(), HUD_LIVES_DIGITS)
 
     if s.mode == MODE_AGGRESSIVE {
-        text(mut fb, 24i32, 60i32, "AGRESIVO", 2i32, C_ALERT)
+        text(mut fb, HUD_X_MODE, HUD_Y_MODE, "AGRESIVO", HUD_SCALE, C_ALERT)
     }
     if s.status == ST_READY {
-        text(mut fb, 352i32, 300i32, "READY", 3i32, C_TEXT)
+        centered(mut fb, READY_Y, "READY", READY_SCALE, C_TEXT)
     }
     if s.status == ST_OVER {
-        text(mut fb, 310i32, 280i32, "GAME OVER", 3i32, C_ALERT)
-        text(mut fb, 358i32, 340i32, "PRESS R", 2i32, C_TEXT)
+        centered(mut fb, OVER_Y, "GAME OVER", OVER_SCALE, C_ALERT)
+        centered(mut fb, OVER_HINT_Y, "PRESS R", HUD_SCALE, C_TEXT)
     }
 }
 
@@ -268,15 +280,27 @@ fn alien_sprite(kind: u8, frame: u8) -> [u16; 8] {
 
 /// Pantalla de selección de modo.
 fn draw_menu(mut fb: [u8], s: State) {
-    text(mut fb, 304i32, 120i32, "INVADERS", 4i32, C_PLAYER)
+    centered(mut fb, MENU_TITLE_Y, "INVADERS", MENU_TITLE_SCALE, C_PLAYER)
     let normal = if s.menu == MODE_NORMAL { C_PLAYER } else { C_DIM }
     let agresivo = if s.menu == MODE_AGGRESSIVE { C_ALERT } else { C_DIM }
-    text(mut fb, 170i32, 280i32, "NORMAL", 3i32, normal)
-    text(mut fb, 470i32, 280i32, "AGRESIVO", 3i32, agresivo)
+    text(mut fb, MENU_NORMAL_X, MENU_OPT_Y, "NORMAL", MENU_OPT_SCALE, normal)
+    text(mut fb, MENU_AGGRESSIVE_X, MENU_OPT_Y, "AGRESIVO", MENU_OPT_SCALE, agresivo)
+    // Subrayado bajo la opción elegida, del ancho exacto de su texto.
     if s.menu == MODE_NORMAL {
-        rect(mut fb, 170i32, 320i32, 108i32, 4i32, C_PLAYER)
+        rect(mut fb, MENU_NORMAL_X, MENU_OPT_Y + MENU_RULE_DY, text_width("NORMAL", MENU_OPT_SCALE), MENU_RULE_H, C_PLAYER)
     } else {
-        rect(mut fb, 470i32, 320i32, 144i32, 4i32, C_ALERT)
+        rect(mut fb, MENU_AGGRESSIVE_X, MENU_OPT_Y + MENU_RULE_DY, text_width("AGRESIVO", MENU_OPT_SCALE), MENU_RULE_H, C_ALERT)
     }
-    text(mut fb, 298i32, 400i32, "FLECHAS Y ESPACIO", 2i32, C_TEXT)
+    centered(mut fb, MENU_HINT_Y, "FLECHAS Y ESPACIO", MENU_HINT_SCALE, C_TEXT)
+}
+
+/// Etiqueta del HUD seguida de su cifra, separadas por un hueco fijo.
+fn hud_field(mut fb: [u8], x: i32, label: str, value: u32, digits: u32) {
+    text(mut fb, x, HUD_Y, label, HUD_SCALE, C_TEXT)
+    number(mut fb, x + text_width(label, HUD_SCALE) + LABEL_GAP, HUD_Y, value, digits, HUD_SCALE, C_TEXT)
+}
+
+/// Texto centrado horizontalmente en la pantalla.
+fn centered(mut fb: [u8], y: i32, s: str, scale: i32, rgb: u32) {
+    text(mut fb, (W - text_width(s, scale)) / 2i32, y, s, scale, rgb)
 }

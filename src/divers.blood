@@ -1,0 +1,123 @@
+/// Kamikazes del modo agresivo: desacople de la formación, vuelo en picado y colisiones.
+namespace invaders
+
+/// Cuántos kamikazes siguen en el aire.
+pub fn divers_alive(s: State) -> u8 {
+    let n = 0u8
+    for i in 0..DIVERS {
+        if s.divers[i].active { n += 1u8 }
+    }
+    n
+}
+
+/// Devuelve los kamikazes a la nada (cambio de oleada o partida nueva).
+pub fn reset_divers(mut s: State) {
+    for i in 0..DIVERS { s.divers[i] = Diver {} }
+    s.dive_timer = DIVE_PERIOD.to_u16()
+}
+
+fn free_diver_slot(s: State) -> Option<u64> {
+    for i in 0..DIVERS {
+        if !s.divers[i].active { return Option.Some(i) }
+    }
+    Option.None
+}
+
+/// Ticks entre lanzamientos: más frecuentes según avanza la oleada.
+pub fn dive_period(s: State) -> u16 {
+    let p = DIVE_PERIOD - (s.wave.to_i32() - 1i32) * 20i32
+    std.num.max(DIVE_PERIOD_MIN, p).to_u16()
+}
+
+/// Columnas que aún tienen algún marciano vivo.
+pub fn live_columns(s: State) -> u8 {
+    let n = 0u8
+    for col in 0..COLS {
+        if lowest_in_col(s, col).is_some() { n += 1u8 }
+    }
+    n
+}
+
+/// La n-ésima columna (de izquierda a derecha) con marcianos vivos.
+pub fn nth_live_column(s: State, n: u8) -> u8 {
+    let seen = 0u8
+    for c in 0..COLS {
+        if lowest_in_col(s, c).is_some() {
+            if seen == n { return c }
+            seen += 1u8
+        }
+    }
+    COLS - 1u8
+}
+
+/// Cuenta atrás del lanzamiento: en agresivo, lanza un grupo cuando toca.
+pub fn dive_scheduler(mut s: State) {
+    if s.mode != MODE_AGGRESSIVE { return }
+    if s.dive_timer > 0u16 {
+        s.dive_timer -= 1u16
+        return
+    }
+    launch_dive(mut s)
+    s.dive_timer = dive_period(s)
+}
+
+/// Desacopla hasta `DIVE_GROUP` marcianos de una columna con vivos y los lanza hacia el jugador.
+///
+/// Elige entre las columnas que aún tienen marcianos: con una sola columna viva, todos los
+/// lanzamientos salen de ella.
+pub fn launch_dive(mut s: State) {
+    if free_diver_slot(s) is .None { return }
+    let live = live_columns(s)
+    if live == 0u8 { return }
+    s.rng = next(s.rng)
+    let col = nth_live_column(s, below(s.rng, live.to_u32()).to_u8())
+    let taken = 0u8
+    let row = ROWS
+    while row > 0u8 && taken < DIVE_GROUP {
+        row -= 1u8
+        let i = row * COLS + col
+        if alien_alive(s, i) {
+            if free_diver_slot(s) is .Some(slot) {
+                if alien_box(s, i) is .Some((ax, ay, _, _)) {
+                    s.divers[slot].active = true
+                    s.divers[slot].x = ax * SUB
+                    s.divers[slot].y = ay * SUB
+                    s.divers[slot].vy = DIVE_SPEED
+                    s.divers[slot].vx = if s.player_x < ax * SUB { -DIVE_DRIFT } else { DIVE_DRIFT }
+                    s.divers[slot].kind = row
+                    set_alien(mut s, i, false)
+                    taken += 1u8
+                }
+            }
+        }
+    }
+    if taken > 0u8 { s.events = s.events | EV_DIVE }
+}
+
+/// Avanza los kamikazes y resuelve sus choques: búnker (lo devora), cañón (lo mata) o salida.
+pub fn move_divers(mut s: State) {
+    for i in 0..DIVERS {
+        if !s.divers[i].active { continue }
+        s.divers[i].y += s.divers[i].vy
+        s.divers[i].x += s.divers[i].vx
+        let max = (W - ALIEN_W) * SUB
+        if s.divers[i].x < 0i32 { s.divers[i].x = 0i32 }
+        if s.divers[i].x > max { s.divers[i].x = max }
+        if s.divers[i].y > H * SUB {
+            s.divers[i].active = false
+            continue
+        }
+        let box = diver_box(s, i)
+        if shield_collision(s, box) is .Some((b, cx, cy)) {
+            damage_shield(mut s, b, cx, cy, BITE_DIVE)
+            s.divers[i].active = false
+            s.events = s.events | EV_KAMIKAZE
+            continue
+        }
+        if s.player_alive && overlaps(box, player_box(s)) {
+            s.divers[i].active = false
+            s.events = s.events | EV_KAMIKAZE
+            hurt_player(mut s)
+        }
+    }
+}

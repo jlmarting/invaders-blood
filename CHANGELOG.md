@@ -2,6 +2,28 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.3.1] — 2026-12-31
+
+### Cambiado
+
+- `game.blood` (499 líneas) partido en `game.blood` (orquestador), `shields.blood` y `divers.blood`,
+  un módulo por responsabilidad y con el mismo `namespace`.
+- La colisión con búnkeres trabaja por celdas en vez de recorrer el AABB píxel a píxel: mismo
+  resultado, mucho menos trabajo por bala.
+- `launch_dive` elige entre las columnas que aún tienen marcianos; antes podía gastar el lanzamiento
+  en una columna vacía.
+- `hash` cubre todo el estado: banderas `active`, temporizadores y `mode`, así que un kamikaze o un
+  disparo fuera de sitio ya cambian la huella.
+- Render sin duplicación: `glyph`, `text_width` y `centered` compartidos; posiciones del HUD y del
+  menú como constantes con nombre; tabla `POW10` en vez de multiplicar en bucle.
+
+### Añadido
+
+- `make check-exports`: falla si un `@export` no tiene su símbolo en `package.blood` o al revés.
+- El hook de depuración `__invaders` solo se expone con `?debug` en la URL.
+- 6 tests nuevos (51 en total): esquina de búnker, AABB fuera de rejilla, columna única de kamikazes
+  y sensibilidad del hash.
+
 ## [0.3.0] — 2026-12-31
 
 ### Añadido
