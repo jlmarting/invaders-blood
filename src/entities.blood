@@ -22,11 +22,13 @@ pub const SHOT_W: i32 = 3i32
 pub const SHOT_H: i32 = 12i32
 pub const SHOT_SPEED: i32 = 12i32 * SUB
 
-// --- Bala enemiga ---
+// --- Balas enemigas ---
 pub const ESHOT_W: i32 = 3i32
 pub const ESHOT_H: i32 = 10i32
 pub const ESHOT_SPEED: i32 = 5i32 * SUB
-pub const ESHOTS: u64 = 3u64
+/// Balas enemigas simultáneas en modo agresivo; el normal usa solo las tres primeras.
+pub const ESHOTS: u64 = 15u64
+pub const NORMAL_SHOTS: u64 = 3u64
 
 // --- Formación ---
 pub const ROWS: u8 = 5u8
@@ -44,6 +46,18 @@ pub const DESCENT: i32 = 16i32 * SUB
 pub const BORDER: i32 = 8i32
 pub const LANDING_Y: i32 = 500i32 * SUB
 
+// --- Kamikazes (modo agresivo) ---
+pub const DIVERS: u64 = 6u64
+pub const DIVE_GROUP: u8 = 3u8
+pub const DIVE_SPEED: i32 = 3i32 * SUB
+pub const DIVE_DRIFT: i32 = 1i32 * SUB
+pub const DIVE_PERIOD: i32 = 200i32
+pub const DIVE_PERIOD_MIN: i32 = 70i32
+
+// --- Modos ---
+pub const MODE_NORMAL: u8 = 0u8
+pub const MODE_AGGRESSIVE: u8 = 1u8
+
 // --- Búnkeres ---
 pub const BUNKERS: u8 = 4u8
 pub const SHIELD_COLS: u8 = 22u8
@@ -56,6 +70,9 @@ pub const SHIELD_X0: i32 = 86i32
 pub const SHIELD_SPACING: i32 = 180i32
 /// Palabras de 64 bits por búnker: 22 × 16 = 352 celdas → 6 palabras (384 bits).
 pub const SHIELD_WORDS: u8 = 6u8
+/// Semiancho del boquete de una bala (3 × 3) y del de un kamikaze (9 × 9).
+pub const BITE_SHOT: i32 = 1i32
+pub const BITE_DIVE: i32 = 4i32
 
 // --- Tiempos ---
 pub const READY_TICKS: u16 = 60u16
@@ -63,8 +80,13 @@ pub const RESPAWN_TICKS: u16 = 60u16
 pub const ANIM_TICKS: u8 = 8u8
 
 // --- Estados ---
+/// Menú de selección de modo.
+pub const ST_MENU: u8 = 3u8
+/// Cuenta atrás con fanfarria.
 pub const ST_READY: u8 = 0u8
+/// Partida en curso.
 pub const ST_PLAY: u8 = 1u8
+/// Fin de partida.
 pub const ST_OVER: u8 = 2u8
 
 // --- Entrada (bitmask del host) ---
@@ -76,16 +98,24 @@ pub const KEY_START: u32 = 8u32
 // --- Eventos de sonido (los consume el host con `inv_events`) ---
 /// Disparo del cañón.
 pub const EV_SHOT: u32 = 1u32
-/// Marciano alcanzado.
+/// Marciano o kamikaze alcanzado.
 pub const EV_ALIEN_HIT: u32 = 2u32
 /// Cañón alcanzado.
 pub const EV_PLAYER_HIT: u32 = 4u32
-/// Paso de la marcha; el paso 0..3 viaja en los bits 8..15.
+/// Paso de la marcha; el paso 0..3 viaja en los bits 16..23.
 pub const EV_MARCH: u32 = 8u32
 /// Oleada limpiada.
 pub const EV_WAVE: u32 = 16u32
 /// Fin de partida.
 pub const EV_OVER: u32 = 32u32
+/// Kamikaze lanzado.
+pub const EV_DIVE: u32 = 64u32
+/// Kamikaze estrellado (jugador o búnker).
+pub const EV_KAMIKAZE: u32 = 128u32
+/// Fanfarria de inicio de partida.
+pub const EV_INTRO: u32 = 1u32 << 24u32
+/// Desplazamiento del paso de marcha dentro del bitmask.
+pub const MARCH_SHIFT: u32 = 16u32
 
 /// Color empaquetado 0xRRGGBB.
 pub const C_BG: u32 = 0x000000u32
@@ -97,6 +127,7 @@ pub const C_SHIELD: u32 = 0x30C050u32
 pub const C_SHOT: u32 = 0xFFFFFFu32
 pub const C_ESHOT: u32 = 0xFF8060u32
 pub const C_TEXT: u32 = 0xD0D0D0u32
+pub const C_DIM: u32 = 0x606070u32
 pub const C_ALERT: u32 = 0xFF4040u32
 
 /// Proyectil: posición en subpíxeles de la esquina superior izquierda.
@@ -108,10 +139,25 @@ pub struct Bullet {
     pub y: i32 = 0i32
 }
 
+/// Marciano desacoplado que baja en picado. No vuelve a la formación.
+@repr(C)
+@derive(Copy)
+pub struct Diver {
+    pub active: bool = false
+    pub x: i32 = 0i32
+    pub y: i32 = 0i32
+    pub vx: i32 = 0i32
+    pub vy: i32 = 0i32
+    /// Fila de origen (0 arriba), de donde salen puntos y sprite.
+    pub kind: u8 = 0u8
+}
+
 /// Estado completo de la partida. Vive en memoria wasm y el host lo pasa por puntero.
 @repr(C)
 pub struct State {
-    pub status: u8 = 0u8
+    pub status: u8 = 3u8
+    pub mode: u8 = 0u8
+    pub menu: u8 = 0u8
     pub lives: u8 = 3u8
     pub wave: u16 = 1u16
     pub timer: u16 = 60u16
@@ -130,10 +176,18 @@ pub struct State {
     pub events: u32 = 0u32
     pub march_step: u8 = 0u8
     pub march_timer: u8 = 0u8
+    pub dive_timer: u16 = 200u16
     /// Bitmask de marcianos vivos: bit `fila * 11 + columna`.
     pub aliens: [u64; 1] = [0x7FFF_FFFF_FFFF_FFu64]
     pub shot: Bullet = Bullet {}
-    pub shots: [Bullet; 3] = [Bullet {}, Bullet {}, Bullet {}]
+    pub shots: [Bullet; 15] = [
+        Bullet {}, Bullet {}, Bullet {}, Bullet {}, Bullet {},
+        Bullet {}, Bullet {}, Bullet {}, Bullet {}, Bullet {},
+        Bullet {}, Bullet {}, Bullet {}, Bullet {}, Bullet {},
+    ]
+    pub divers: [Diver; 6] = [
+        Diver {}, Diver {}, Diver {}, Diver {}, Diver {}, Diver {},
+    ]
     /// Rejilla de los cuatro búnkeres: 6 palabras u64 por búnker.
     pub shields: [u64; 24] = [
         0u64, 0u64, 0u64, 0u64, 0u64, 0u64,
@@ -141,6 +195,11 @@ pub struct State {
         0u64, 0u64, 0u64, 0u64, 0u64, 0u64,
         0u64, 0u64, 0u64, 0u64, 0u64, 0u64,
     ]
+}
+
+/// Balas enemigas simultáneas que admite el modo en curso.
+pub fn max_shots(s: State) -> u64 {
+    if s.mode == MODE_AGGRESSIVE { ESHOTS } else { NORMAL_SHOTS }
 }
 
 /// Caja de colisión del jugador en píxeles: (x, y, ancho, alto).
@@ -158,6 +217,11 @@ pub fn alien_box(s: State, i: u8) -> Option<(i32, i32, i32, i32)> {
     Option.Some((x, y, ALIEN_W, ALIEN_H))
 }
 
+/// Caja de un kamikaze en píxeles.
+pub fn diver_box(s: State, i: u64) -> (i32, i32, i32, i32) {
+    (s.divers[i].x / SUB, s.divers[i].y / SUB, ALIEN_W, ALIEN_H)
+}
+
 pub fn alien_alive(s: State, i: u8) -> bool {
     let bit = (s.aliens[0u64] >> i.to_u64()) & 1u64
     bit == 1u64
@@ -172,14 +236,14 @@ pub fn set_alien(mut s: State, i: u8, alive: bool) {
     }
 }
 
-/// Cuántos marcianos siguen vivos.
+/// Cuántos marcianos siguen en formación.
 pub fn aliens_alive(s: State) -> u8 {
     s.aliens[0u64].popcount().to_u8()
 }
 
-/// Puntos que vale un marciano según su fila: 30 arriba, 20 en medio, 10 abajo.
-pub fn alien_points(i: u8) -> u32 {
-    match i / COLS {
+/// Puntos de una fila: 30 arriba, 20 en medio, 10 abajo.
+pub fn row_points(row: u8) -> u32 {
+    match row {
         0u8 => 30u32,
         1u8 => 20u32,
         2u8 => 20u32,
@@ -187,9 +251,14 @@ pub fn alien_points(i: u8) -> u32 {
     }
 }
 
+/// Puntos que vale un marciano según su posición en la formación.
+pub fn alien_points(i: u8) -> u32 {
+    row_points(i / COLS)
+}
+
 /// Color del marciano según su fila.
-pub fn alien_color(i: u8) -> u32 {
-    match i / COLS {
+pub fn row_color(row: u8) -> u32 {
+    match row {
         0u8 => C_SQUID,
         1u8 => C_CRAB,
         2u8 => C_CRAB,

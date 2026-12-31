@@ -2,7 +2,8 @@
 // Sin ficheros de audio: osciladores y ruido blanco con Web Audio.
 const MUTE_KEY = 'invaders-blood.muted'
 const MASTER = 0.2
-const MARCH_NOTES = [220, 196, 175, 155] // la marcha baja de tono: do, la, sol, fa
+const MARCH_NOTES = [220, 196, 175, 155] // la marcha baja de tono: la, sol, fa, mi
+const MARCH_SHIFT = 16 // el paso de marcha viaja en los bits 16..23 del bitmask
 
 export function createAudio(storage) {
   let ctx = null
@@ -84,12 +85,29 @@ export function createAudio(storage) {
       tone('sawtooth', 220, 60, 0.45, 0.3)
     }
     if (events & 8) { // paso de la marcha
-      const step = (packed >>> 8) & 0xFF
+      const step = (packed >>> MARCH_SHIFT) & 0xFF
       const note = MARCH_NOTES[step & 3]
       tone('triangle', note, note, 0.12, 0.28)
     }
+    if (events & 64) { // kamikaze lanzado: barrido descendente con aviso
+      tone('sawtooth', 700, 180, 0.35, 0.18)
+      noise(0.2, 0.18, 1400)
+    }
+    if (events & 128) { // kamikaze estrellado
+      noise(0.55, 0.5, 260)
+      tone('sawtooth', 140, 40, 0.5, 0.3)
+    }
     if (events & 16) { // oleada limpia
       ;[392, 523, 659].forEach((note, i) => tone('square', note, note, 0.1, 0.22, i * 0.09))
+    }
+    if (packed & (1 << 24)) { // fanfarria de inicio, 8 bits
+      const march = [262, 330, 392, 523, 659, 784, 1047]
+      march.forEach((note, i) => {
+        tone('square', note, note, 0.1, 0.3, i * 0.085)
+        if (i % 2 === 1) noise(0.06, 0.18, 2400, i * 0.085)
+      })
+      tone('square', 392, 392, 0.28, 0.22, march.length * 0.085)
+      noise(0.2, 0.25, 500, march.length * 0.085)
     }
     if (events & 32) { // fin de partida
       tone('sawtooth', 300, 50, 1.0, 0.35)

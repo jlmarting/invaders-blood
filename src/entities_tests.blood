@@ -1,8 +1,8 @@
 namespace invaders
 
-test "el estado arranca con la formación completa, tres vidas y en listo" {
+test "el estado arranca en el menú, con la formación completa y tres vidas" {
     let s = State {}
-    assert s.status == ST_READY
+    assert s.status == ST_MENU
     assert s.lives == 3u8
     assert aliens_alive(s) == ALIENS
     assert s.aliens[0u64] == 0x7FFF_FFFF_FFFF_FFu64

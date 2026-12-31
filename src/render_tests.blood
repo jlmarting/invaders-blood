@@ -71,6 +71,7 @@ test "number escribe ceros a la izquierda y respeta las cifras" {
 
 test "draw pinta canon, bunker y marciano en sus cajas" {
     let s = State {}
+    s.status = ST_PLAY
     let fb = blank()
     draw(mut fb.items.slice_mut(0u64, fb.len()), s)
     // Cañón: fila inferior del sprite (0xfff) en el centro.

@@ -2,6 +2,27 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.3.0] — 2026-12-31
+
+### Añadido
+
+- Menú de selección de modo al arrancar (`NORMAL` / `AGRESIVO`) con ←/→ y espacio, y fanfarria de
+  inicio de 8 bits.
+- Modo **agresivo**: columnas de 3–4 marcianos se desacoplan de la formación y bajan en picado
+  hacia el cañón; se pueden derribar y valen los puntos de su fila.
+- El kamikaze que choca con un búnker lo devora en un boquete de 9 × 9 celdas; el que toca el cañón
+  le quita una vida.
+- Hasta 15 balas enemigas simultáneas en agresivo (3 en normal) y cadencia mayor.
+- Solo dispara la primera línea: el marciano más bajo de cada columna, en ambos modos.
+- Eventos de sonido nuevos: lanzamiento de kamikaze, explosión de kamikaze y fanfarria de inicio.
+  El paso de marcha se muda a los bits 16..23 del bitmask.
+- 10 tests nuevos (45 en total), incluida la garantía de que el modo normal no cambia.
+
+### Cambiado
+
+- `R` en la pantalla de fin devuelve al menú de modo en vez de arrancar directo.
+- Fuente 5 × 7 completa (A–Z) y pantalla de menú dibujada desde Blood.
+
 ## [0.2.0] — 2026-12-31
 
 ### Añadido

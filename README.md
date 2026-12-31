@@ -21,8 +21,15 @@ puede rechazar sintaxis o cambiar el ABI.
 make serve      # compila y sirve web/ en http://localhost:8080
 ```
 
-Controles: **← →** (o A/D) mover, **espacio** (o W/↑) disparar, **R** reiniciar al terminar,
-**M** silenciar. El récord y el estado de silencio se guardan en `localStorage`.
+Al arrancar se elige modo con **← →** y **espacio**:
+
+| Modo | Qué cambia |
+|---|---|
+| **NORMAL** | El clásico: 3 balas enemigas, sin kamikazes, búnkeres que encajan 3 × 3 celdas por impacto |
+| **AGRESIVO** | Hasta 15 balas enemigas y cadencia mayor; columnas de 3–4 marcianos se desacoplan y bajan en picado; el kamikaze que choca con un búnker se lo come (9 × 9 celdas) y el que toca el cañón lo mata |
+
+Controles: **← →** (o A/D) mover, **espacio** (o W/↑) disparar, **R** volver al menú, **M**
+silenciar. El récord y el estado de silencio se guardan en `localStorage`.
 
 ## Cómo está hecho
 
@@ -74,10 +81,19 @@ Mismo reparto que el framebuffer: **Blood decide qué suena y cuándo; el host s
 | 3 | paso de marcha | cuatro notas descendentes (220/196/175/155 Hz) |
 | 4 | oleada limpia | arpegio ascendente |
 | 5 | fin de partida | barrido 300→50 Hz |
+| 6 | kamikaze lanzado | barrido descendente 700→180 Hz |
+| 7 | kamikaze estrellado | explosión grave |
+| 24 | fanfarria de inicio | arpegio ascendente de 8 bits |
 
-Los bits 8..15 llevan el paso de marcha (0..3) cuando suena el bit 3. El periodo de la marcha sale
+Los bits 16..23 llevan el paso de marcha (0..3) cuando suena el bit 3. El periodo de la marcha sale
 de la simulación (`march_period`), así que la música acelera con la oleada. Sin ficheros de audio:
 todo son osciladores y ruido blanco.
+
+### Modos
+
+El modo vive en `State.mode` y el menú es un estado más (`ST_MENU`), así que el host no cambia de
+contrato: sigue leyendo el HUD. `max_shots`, `fire_threshold`, `dive_period` y `BITE_DIVE` son las
+cuatro constantes que separan un modo del otro.
 
 ### Determinismo
 
@@ -88,7 +104,7 @@ el mismo guion de teclas son idénticas; los tests lo verifican con 600 ticks.
 ## Tests
 
 ```sh
-make test     # blood test src/  (35 tests)
+make test     # blood test src/  (45 tests)
 make check    # blood check
 make lint     # blood lint
 make verify   # todo lo anterior + build wasm

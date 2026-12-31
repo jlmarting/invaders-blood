@@ -12,7 +12,7 @@ pub const SPR_CANNON: [u16; 8] = [0x070, 0x0f8, 0x0f8, 0x7ff, 0xfff, 0xfff, 0xff
 pub const SPR_BOOM: [u16; 8] = [0x090, 0x492, 0x204, 0x108, 0x909, 0x264, 0x492, 0x090]
 pub const SPR_HIT: [u16; 8] = [0x208, 0x110, 0x8e2, 0x2e8, 0x1f0, 0x2e8, 0x8e4, 0x208]
 
-pub const FONT: [u8; 175] = [
+pub const FONT: [u8; 252] = [
     0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e,  // 0
     0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e,  // 1
     0x0e, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1f,  // 2
@@ -24,40 +24,38 @@ pub const FONT: [u8; 175] = [
     0x0e, 0x11, 0x11, 0x0e, 0x11, 0x11, 0x0e,  // 8
     0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c,  // 9
     0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11,  // A
+    0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e,  // B
     0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e,  // C
     0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e,  // D
     0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f,  // E
+    0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10,  // F
     0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f,  // G
+    0x11, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11,  // H
     0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e,  // I
+    0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0c,  // J
+    0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11,  // K
     0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f,  // L
     0x11, 0x1b, 0x15, 0x15, 0x11, 0x11, 0x11,  // M
+    0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11,  // N
     0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e,  // O
     0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10,  // P
+    0x0e, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0d,  // Q
     0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11,  // R
     0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e,  // S
+    0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04,  // T
+    0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e,  // U
     0x11, 0x11, 0x11, 0x11, 0x11, 0x0a, 0x04,  // V
     0x11, 0x11, 0x11, 0x15, 0x15, 0x1b, 0x11,  // W
+    0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11,  // X
     0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04,  // Y
+    0x1f, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1f,  // Z
 ]
 
 /// Código de glifo en `FONT`, o 255 si el carácter no tiene glifo (espacio incluido).
+/// Código de glifo en `FONT`: dígitos 0–9 y letras A–Z; 255 para lo demás (espacio incluido).
 fn glyph_index(c: u32) -> u8 {
     if c >= 48u32 && c <= 57u32 { return (c - 48u32).to_u8() }
-    if c == 65u32 { return 10u8 }  // A
-    if c == 67u32 { return 11u8 }  // C
-    if c == 68u32 { return 12u8 }  // D
-    if c == 69u32 { return 13u8 }  // E
-    if c == 71u32 { return 14u8 }  // G
-    if c == 73u32 { return 15u8 }  // I
-    if c == 76u32 { return 16u8 }  // L
-    if c == 77u32 { return 17u8 }  // M
-    if c == 79u32 { return 18u8 }  // O
-    if c == 80u32 { return 19u8 }  // P
-    if c == 82u32 { return 20u8 }  // R
-    if c == 83u32 { return 21u8 }  // S
-    if c == 86u32 { return 22u8 }  // V
-    if c == 87u32 { return 23u8 }  // W
-    if c == 89u32 { return 24u8 }  // Y
+    if c >= 65u32 && c <= 90u32 { return (c - 65u32 + 10u32).to_u8() }
     255u8
 }
 
@@ -181,6 +179,10 @@ fn pow10(n: u32) -> u32 {
 /// Pinta la partida completa en el framebuffer.
 pub fn draw(mut fb: [u8], s: State) {
     clear(mut fb, C_BG)
+    if s.status == ST_MENU {
+        draw_menu(mut fb, s)
+        return
+    }
 
     // Búnkeres
     for b in 0..BUNKERS {
@@ -200,8 +202,17 @@ pub fn draw(mut fb: [u8], s: State) {
             let kind = i / COLS
             let a = if s.frame == 0u8 { 0u8 } else { 1u8 }
             let rows = alien_sprite(kind, a)
-            sprite(mut fb, rows, x, y, 2i32, alien_color(i))
+            sprite(mut fb, rows, x, y, 2i32, row_color(i / COLS))
             let _ = (w, h)
+        }
+    }
+
+    // Kamikazes
+    for i in 0..DIVERS {
+        if s.divers[i].active {
+            let d = s.divers[i]
+            let rows = alien_sprite(d.kind, s.frame)
+            sprite(mut fb, rows, d.x / SUB, d.y / SUB, 2i32, C_ALERT)
         }
     }
 
@@ -233,6 +244,9 @@ pub fn draw(mut fb: [u8], s: State) {
     text(mut fb, 640i32, 16i32, "LIVES", 2i32, C_TEXT)
     number(mut fb, 640i32 + 6i32 * 2i32 * 6i32, 16i32, s.lives.to_u32(), 1u32, 2i32, C_TEXT)
 
+    if s.mode == MODE_AGGRESSIVE {
+        text(mut fb, 24i32, 60i32, "AGRESIVO", 2i32, C_ALERT)
+    }
     if s.status == ST_READY {
         text(mut fb, 352i32, 300i32, "READY", 3i32, C_TEXT)
     }
@@ -249,4 +263,20 @@ fn alien_sprite(kind: u8, frame: u8) -> [u16; 8] {
         2u8 => if frame == 0u8 { SPR_CRAB_A } else { SPR_CRAB_B },
         _ => if frame == 0u8 { SPR_OCTO_A } else { SPR_OCTO_B },
     }
+}
+
+
+/// Pantalla de selección de modo.
+fn draw_menu(mut fb: [u8], s: State) {
+    text(mut fb, 304i32, 120i32, "INVADERS", 4i32, C_PLAYER)
+    let normal = if s.menu == MODE_NORMAL { C_PLAYER } else { C_DIM }
+    let agresivo = if s.menu == MODE_AGGRESSIVE { C_ALERT } else { C_DIM }
+    text(mut fb, 170i32, 280i32, "NORMAL", 3i32, normal)
+    text(mut fb, 470i32, 280i32, "AGRESIVO", 3i32, agresivo)
+    if s.menu == MODE_NORMAL {
+        rect(mut fb, 170i32, 320i32, 108i32, 4i32, C_PLAYER)
+    } else {
+        rect(mut fb, 470i32, 320i32, 144i32, 4i32, C_ALERT)
+    }
+    text(mut fb, 298i32, 400i32, "FLECHAS Y ESPACIO", 2i32, C_TEXT)
 }
