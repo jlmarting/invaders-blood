@@ -1,4 +1,3 @@
 .blood/
-web/game.wasm
 *.o
 *.obj

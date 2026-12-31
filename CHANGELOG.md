@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.4.0] — 2026-12-31
+
+### Añadido
+
+- Licencia **MIT** (`LICENSE`), coherente con Blood.
+- Carpeta publicable para GitHub Pages: `web/` pasa a `docs/` y `docs/game.wasm` se versiona
+  (31 KB) para que la demo funcione sin compilar en CI.
+
+### Cambiado
+
+- `make serve` sirve `docs/`; el target `wasm` construye ahí.
+
 ## [0.3.2] — 2026-12-31
 
 ### Cambiado

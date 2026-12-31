@@ -18,8 +18,11 @@ puede rechazar sintaxis o cambiar el ABI.
 ## Jugar
 
 ```sh
-make serve      # compila y sirve web/ en http://localhost:8080
+make serve      # compila y sirve docs/ en http://localhost:8080
 ```
+
+Publicado en GitHub Pages desde la carpeta `docs/` del repo: `docs/game.wasm` se commitea a
+propósito (31 KB) para que la demo funcione sin compilar en CI.
 
 Al arrancar se elige modo con **← →** y **espacio**:
 
@@ -34,7 +37,7 @@ silenciar. El récord y el estado de silencio se guardan en `localStorage`.
 ## Cómo está hecho
 
 ```text
-web/index.html ──► web/host.js ──► web/game.wasm (Blood)
+web/index.html ──► web/host.js ──► docs/game.wasm (Blood)
                      · teclado → bitmask
                      · acumulador de 30 Hz fijos
                      · putImageData del framebuffer y escalado con CSS
@@ -51,7 +54,7 @@ web/index.html ──► web/host.js ──► web/game.wasm (Blood)
 | `src/render.blood` | Framebuffer RGBA, rectángulos, sprites de bits y fuente 5 × 7 (primitivas) |
 | `src/scene.blood` | Composición: capas del juego, HUD y menú, con su layout en constantes |
 | `src/main.blood` | Los ocho exports WebAssembly |
-| `web/audio.js` | Síntesis Web Audio de los eventos que emite Blood |
+| `docs/audio.js` | Síntesis Web Audio de los eventos que emite Blood |
 
 ### ABI
 
@@ -121,4 +124,5 @@ Abre `http://localhost:8080/?debug` y tendrás `globalThis.__invaders` en la con
 
 ## Licencia
 
-Sin decidir todavía.
+MIT. Ver [`LICENSE`](LICENSE). Coincide con la licencia de Blood, el lenguaje sobre el que está
+hecho el juego.

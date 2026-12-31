@@ -1,19 +1,19 @@
 BLOOD ?= $(HOME)/.blood/bin/blood
-WASM := web/game.wasm
+WASM := docs/game.wasm
 PORT ?= 8080
 
 .PHONY: all wasm serve test check lint check-exports verify clean
 
 all: wasm
 
-## Compila el juego a WebAssembly (el host lo carga desde web/).
+## Compila el juego a WebAssembly (el host lo carga desde docs/, que es lo que sirve GitHub Pages).
 wasm:
 	$(BLOOD) build invaders.main --target wasm32-unknown-unknown --emit cdylib -o $(WASM)
 	@ls -l $(WASM)
 
-## Sirve web/ en http://localhost:$(PORT) con el wasm recién compilado.
+## Sirve docs/ en http://localhost:$(PORT) con el wasm recién compilado (carpeta que publica Pages).
 serve: wasm
-	python3 -m http.server $(PORT) --directory web
+	python3 -m http.server $(PORT) --directory docs
 
 test:
 	$(BLOOD) test src/
