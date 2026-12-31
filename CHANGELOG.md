@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.2.0] — 2026-12-31
+
+### Añadido
+
+- Sonido sintetizado con Web Audio, sin ficheros ni dependencias: disparo, impacto en marciano,
+  muerte del cañón, entrada de oleada y fin de partida.
+- Marcha de cuatro notas que baja de tono y acelera con la oleada, con el periodo decidido por la
+  simulación (`march_period`).
+- Export `inv_events(state)`: Blood emite los eventos de sonido y el host los consume; el bitmask
+  lleva el paso de marcha en los bits 8..15.
+- Silencio con **M**, recordado en `localStorage`.
+- Cinco tests nuevos de emisión de eventos (35 en total).
+
 ## [0.1.0] — 2026-12-31
 
 ### Añadido

@@ -1,5 +1,7 @@
 // Host del juego: carga el módulo Blood, traduce teclado a un bitmask, avanza la simulación
-// a 30 Hz fijos y pinta el framebuffer. Ninguna regla del juego vive aquí.
+// a 30 Hz fijos, pinta el framebuffer y hace sonar los eventos que emite Blood.
+// Ninguna regla del juego vive aquí.
+import { createAudio } from './audio.js'
 const W = 800
 const H = 600
 const STEP_MS = 1000 / 30
@@ -10,7 +12,9 @@ const ctx = canvas.getContext('2d', { alpha: false })
 const hiNode = document.getElementById('hi')
 const fpsNode = document.getElementById('fps')
 const errNode = document.getElementById('err')
+const muteNode = document.getElementById('mute')
 
+const audio = createAudio(globalThis.localStorage ?? { getItem: () => null, setItem: () => {} })
 const held = { left: false, right: false, fire: false, start: false }
 const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left',
@@ -26,6 +30,13 @@ function keys() {
 function bindInput(clearBits) {
   const clear = () => { held.left = held.right = held.fire = held.start = false }
   addEventListener('keydown', (ev) => {
+    audio.ensure() // el navegador solo abre el audio tras un gesto del usuario
+    if (ev.code === 'KeyM') {
+      ev.preventDefault()
+      const muted = audio.toggleMute()
+      muteNode.textContent = muted ? 'silencio' : 'sonido'
+      return
+    }
     const slot = KEYMAP[ev.code]
     if (!slot) return
     ev.preventDefault()
@@ -70,7 +81,7 @@ async function boot() {
   e.inv_init(statePtr, seed)
 
   // Punto de inspección para depurar desde la consola (no lo usa el bucle).
-  globalThis.__invaders = { exports: e, statePtr, framePtr, frameLen }
+  globalThis.__invaders = { exports: e, statePtr, framePtr, frameLen, audio }
 
   bindInput()
   const image = new ImageData(W, H)
@@ -107,6 +118,7 @@ async function boot() {
     let steps = 0
     while (acc >= STEP_MS && steps < 4) {
       e.inv_step(statePtr, keys())
+      audio.play(e.inv_events(statePtr))
       acc -= STEP_MS
       steps += 1
     }

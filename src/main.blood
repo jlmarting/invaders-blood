@@ -42,6 +42,10 @@ pub fn inv_hud(s: State) -> u64 {
         | (aliens_alive(s).to_u64() << 56u64)
 }
 
+/// Eventos de sonido pendientes desde la última llamada: bits 0..7 evento, 8..15 paso de marcha.
+@export("inv_events")
+pub fn inv_events(mut s: State) -> u32 { take_events(mut s) }
+
 /// Huella FNV-1a del estado: sirve para verificar que una partida grabada se reproduce igual.
 @export("inv_hash")
 pub fn inv_hash(s: State) -> u64 { hash(s) }

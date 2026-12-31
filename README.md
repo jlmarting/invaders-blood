@@ -21,8 +21,8 @@ puede rechazar sintaxis o cambiar el ABI.
 make serve      # compila y sirve web/ en http://localhost:8080
 ```
 
-Controles: **← →** (o A/D) mover, **espacio** (o W/↑) disparar, **R** reiniciar al terminar.
-El récord se guarda en `localStorage`.
+Controles: **← →** (o A/D) mover, **espacio** (o W/↑) disparar, **R** reiniciar al terminar,
+**M** silenciar. El récord y el estado de silencio se guardan en `localStorage`.
 
 ## Cómo está hecho
 
@@ -40,7 +40,8 @@ web/index.html ──► web/host.js ──► web/game.wasm (Blood)
 | `src/rng.blood` | xorshift32 determinista |
 | `src/game.blood` | Reglas: cañón, disparos, formación, búnkeres, vidas, oleadas, hash de estado |
 | `src/render.blood` | Framebuffer RGBA, rectángulos, sprites de bits y fuente 5 × 7 |
-| `src/main.blood` | Los seis exports WebAssembly |
+| `src/main.blood` | Los siete exports WebAssembly |
+| `web/audio.js` | Síntesis Web Audio de los eventos que emite Blood |
 
 ### ABI
 
@@ -54,9 +55,29 @@ El host reserva dos bloques con `blood_alloc` y pasa sus punteros:
 | `inv_render(state, fb)` | `State*, [u8]` | Pinta el framebuffer RGBA |
 | `inv_frame_len()` | `-> u32` | 1 920 000 bytes (800 × 600 × 4) |
 | `inv_hud(state)` | `State* -> u64` | Puntuación, vidas, estado, oleada y vivos empaquetados |
+| `inv_events(state)` | `State* -> u32` | Eventos de sonido pendientes (los consume) |
+| `inv_hash(state)` | `State* -> u64` | Huella FNV-1a del estado para verificar determinismo |
 
 `keys` es un bitmask: 1 izquierda, 2 derecha, 4 disparo, 8 start. El estado del juego es la única
 fuente de verdad; `host.js` no decide nada.
+
+### Sonido
+
+Mismo reparto que el framebuffer: **Blood decide qué suena y cuándo; el host solo lo hace sonar**.
+`inv_events` devuelve un bitmask de eventos acumulados desde la llamada anterior:
+
+| Bit | Evento | Sonido |
+|---|---|---|
+| 0 | disparo | cuadrada 900→420 Hz, 80 ms |
+| 1 | marciano alcanzado | ruido filtrado + caída de tono |
+| 2 | cañón alcanzado | ruido + diente de sierra 220→60 Hz |
+| 3 | paso de marcha | cuatro notas descendentes (220/196/175/155 Hz) |
+| 4 | oleada limpia | arpegio ascendente |
+| 5 | fin de partida | barrido 300→50 Hz |
+
+Los bits 8..15 llevan el paso de marcha (0..3) cuando suena el bit 3. El periodo de la marcha sale
+de la simulación (`march_period`), así que la música acelera con la oleada. Sin ficheros de audio:
+todo son osciladores y ruido blanco.
 
 ### Determinismo
 
@@ -67,7 +88,7 @@ el mismo guion de teclas son idénticas; los tests lo verifican con 600 ticks.
 ## Tests
 
 ```sh
-make test     # blood test src/  (30 tests)
+make test     # blood test src/  (35 tests)
 make check    # blood check
 make lint     # blood lint
 make verify   # todo lo anterior + build wasm

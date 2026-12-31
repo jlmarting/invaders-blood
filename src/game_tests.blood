@@ -11,6 +11,7 @@ fn fresh(seed: u32) -> State {
 fn playing(seed: u32) -> State {
     let s = fresh(seed)
     for k in 0..70 { let _ = k; step(mut s, 0u32) }
+    let _ = take_events(mut s)
     s
 }
 
@@ -176,4 +177,65 @@ test "semillas distintas divergen y el estado deja de coincidir" {
     let b = playing(2u32)
     for k in 0..600 { let _ = k; step(mut a, 0u32); step(mut b, 0u32) }
     assert hash(a) != hash(b)
+}
+
+test "disparar enciende EV_SHOT y take_events lo consume" {
+    let s = playing(1u32)
+    assert take_events(mut s) == 0u32
+    step(mut s, KEY_FIRE)
+    assert (take_events(mut s) & EV_SHOT) == EV_SHOT
+    assert take_events(mut s) == 0u32
+}
+
+test "la marcha emite pasos 0..3 ciclicos con periodo acotado" {
+    let s = playing(1u32)
+    let seen = 0u32
+    let base = s.march_step.to_u32()
+    for k in 0..300 {
+        let _ = k
+        step(mut s, 0u32)
+        let ev = take_events(mut s)
+        if (ev & EV_MARCH) != 0u32 {
+            assert ((ev >> 8u32) & 0xFFu32) == (base + seen) % 4u32
+            seen += 1u32
+        }
+    }
+    assert seen >= 8u32
+    assert seen <= 100u32
+}
+
+test "impacto en marciano emite EV_ALIEN_HIT" {
+    let s = playing(1u32)
+    let (ax, ay, aw, _) = alien_box(s, 0u8).unwrap_or((0i32, 0i32, 0i32, 0i32))
+    s.shot.active = true
+    s.shot.x = (ax + aw / 2i32) * SUB
+    s.shot.y = (ay + 20i32) * SUB
+    step(mut s, 0u32)
+    assert (take_events(mut s) & EV_ALIEN_HIT) == EV_ALIEN_HIT
+}
+
+test "la muerte del canon emite EV_PLAYER_HIT y la ultima vida EV_OVER" {
+    let s = playing(1u32)
+    s.lives = 2u8
+    s.shots[0u64].active = true
+    s.shots[0u64].x = s.player_x
+    s.shots[0u64].y = (PLAYER_Y - 2i32) * SUB
+    step(mut s, 0u32)
+    assert (take_events(mut s) & EV_PLAYER_HIT) == EV_PLAYER_HIT
+    s.lives = 1u8
+    for k in 0..61 { let _ = k; step(mut s, 0u32) }
+    s.shots[0u64].active = true
+    s.shots[0u64].x = s.player_x
+    s.shots[0u64].y = (PLAYER_Y - 2i32) * SUB
+    step(mut s, 0u32)
+    let ev = take_events(mut s)
+    assert (ev & EV_PLAYER_HIT) == EV_PLAYER_HIT
+    assert (ev & EV_OVER) == EV_OVER
+}
+
+test "limpiar la oleada emite EV_WAVE" {
+    let s = playing(1u32)
+    clear_aliens(mut s)
+    step(mut s, 0u32)
+    assert (take_events(mut s) & EV_WAVE) == EV_WAVE
 }

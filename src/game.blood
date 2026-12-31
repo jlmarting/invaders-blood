@@ -135,6 +135,7 @@ fn fire(mut s: State, keys: u32) {
     if !s.player_alive || s.shot.active { return }
     if (keys & KEY_FIRE) == 0u32 { return }
     s.shot.active = true
+    s.events = s.events | EV_SHOT
     s.shot.x = s.player_x + (PLAYER_W / 2i32) * SUB
     s.shot.y = (PLAYER_Y - SHOT_H) * SUB
 }
@@ -156,6 +157,7 @@ fn shot_hits_alien(mut s: State) {
         if alien_box(s, i) is .Some(ab) {
             if overlaps(box, ab) {
                 set_alien(mut s, i, false)
+                s.events = s.events | EV_ALIEN_HIT
                 s.score += alien_points(i)
                 s.shot.active = false
                 return
@@ -195,8 +197,21 @@ pub fn march_speed(s: State) -> i32 {
     base + march_bonus(aliens_alive(s))
 }
 
+/// Cada cuántos ticks suena la marcha: más corto según avanza la oleada y mueren marcianos.
+pub fn march_period(s: State) -> u8 {
+    let dead = (ALIENS - aliens_alive(s)).to_i32()
+    std.num.max(3i32, 12i32 - s.wave.to_i32() - dead / 8i32).to_u8()
+}
+
 fn march(mut s: State) {
     s.fx += s.dir.to_i32() * march_speed(s)
+    if s.march_timer > 0u8 {
+        s.march_timer -= 1u8
+    } else {
+        s.events = s.events | EV_MARCH | (s.march_step.to_u32() << 8u32)
+        s.march_step = (s.march_step + 1u8) % 4u8
+        s.march_timer = march_period(s)
+    }
     let left = s.fx / SUB
     let right = left + (COLS.to_i32() - 1i32) * PITCH_X + ALIEN_W
     if left < BORDER {
@@ -217,6 +232,7 @@ fn landing(s: State) -> bool {
 
 fn next_wave(mut s: State) {
     s.wave += 1u16
+    s.events = s.events | EV_WAVE
     s.aliens[0u64] = 0x7FFF_FFFF_FFFF_FFu64
     s.fx = FORM_X0
     s.fy = FORM_Y0
@@ -295,10 +311,21 @@ fn hurt_player(mut s: State) {
     s.player_alive = false
     s.player_respawn = RESPAWN_TICKS
     for i in 0..ESHOTS { s.shots[i].active = false }
-    if s.lives == 0u8 { s.status = ST_OVER }
+    s.events = s.events | EV_PLAYER_HIT
+    if s.lives == 0u8 {
+        s.status = ST_OVER
+        s.events = s.events | EV_OVER
+    }
 }
 
 // --- Huella determinista ----------------------------------------------------
+
+/// Devuelve los eventos de sonido pendientes y los consume.
+pub fn take_events(mut s: State) -> u32 {
+    let ev = s.events
+    s.events = 0u32
+    ev
+}
 
 /// FNV-1a sobre todo el estado. Dos partidas con el mismo guion dan el mismo hash.
 pub fn hash(s: State) -> u64 {

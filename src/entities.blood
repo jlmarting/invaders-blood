@@ -73,6 +73,20 @@ pub const KEY_RIGHT: u32 = 2u32
 pub const KEY_FIRE: u32 = 4u32
 pub const KEY_START: u32 = 8u32
 
+// --- Eventos de sonido (los consume el host con `inv_events`) ---
+/// Disparo del cañón.
+pub const EV_SHOT: u32 = 1u32
+/// Marciano alcanzado.
+pub const EV_ALIEN_HIT: u32 = 2u32
+/// Cañón alcanzado.
+pub const EV_PLAYER_HIT: u32 = 4u32
+/// Paso de la marcha; el paso 0..3 viaja en los bits 8..15.
+pub const EV_MARCH: u32 = 8u32
+/// Oleada limpiada.
+pub const EV_WAVE: u32 = 16u32
+/// Fin de partida.
+pub const EV_OVER: u32 = 32u32
+
 /// Color empaquetado 0xRRGGBB.
 pub const C_BG: u32 = 0x000000u32
 pub const C_PLAYER: u32 = 0x3CE03Cu32
@@ -112,6 +126,10 @@ pub struct State {
     pub dir: i8 = 1i8
     pub frame: u8 = 0u8
     pub anim: u8 = 0u8
+    /// Bitmask de eventos de sonido pendientes; el host los consume cada tick.
+    pub events: u32 = 0u32
+    pub march_step: u8 = 0u8
+    pub march_timer: u8 = 0u8
     /// Bitmask de marcianos vivos: bit `fila * 11 + columna`.
     pub aliens: [u64; 1] = [0x7FFF_FFFF_FFFF_FFu64]
     pub shot: Bullet = Bullet {}

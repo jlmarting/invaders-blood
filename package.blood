@@ -13,6 +13,7 @@ Package {
             "inv_frame_len"
             "inv_hud"
             "inv_hash"
+            "inv_events"
         ]
     }
 }
