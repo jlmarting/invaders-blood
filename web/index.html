@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invaders Blood</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2213%22 font-size=%2213%22>👾</text></svg>">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    background: #07070a; color: #c8c8d2;
+    font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: #8ae08a; }
+  canvas {
+    width: min(96vw, 1000px); aspect-ratio: 4 / 3; height: auto;
+    background: #000; border: 1px solid #23232e; border-radius: 6px;
+    image-rendering: pixelated; display: block;
+  }
+  .bar { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; font-size: 12px; color: #7b7b8c; }
+  .bar b { color: #c8c8d2; font-weight: 600; }
+  .err { color: #ff6b6b; max-width: 60ch; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>Invaders · Blood → wasm</h1>
+  <canvas id="game" width="800" height="600" aria-label="Space Invaders"></canvas>
+  <div class="bar">
+    <span>← → mover · <b>espacio</b> disparar · <b>R</b> reiniciar</span>
+    <span>récord <b id="hi">0</b></span>
+    <span>fps <b id="fps">–</b></span>
+  </div>
+  <p class="err" id="err" hidden></p>
+  <script type="module" src="./host.js"></script>
+</body>
+</html>

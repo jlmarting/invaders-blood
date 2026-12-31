@@ -1,0 +1,62 @@
+namespace invaders
+
+test "el estado arranca con la formación completa, tres vidas y en listo" {
+    let s = State {}
+    assert s.status == ST_READY
+    assert s.lives == 3u8
+    assert aliens_alive(s) == ALIENS
+    assert s.aliens[0u64] == 0x7FFF_FFFF_FFFF_FFu64
+    assert s.wave == 1u16
+}
+
+test "bajar y subir un bit del bitmask no toca a los vecinos" {
+    let s = State {}
+    assert alien_alive(s, 0u8)
+    assert alien_alive(s, 54u8)
+    set_alien(mut s, 17u8, false)
+    assert !alien_alive(s, 17u8)
+    assert alien_alive(s, 16u8)
+    assert alien_alive(s, 18u8)
+    assert aliens_alive(s) == 54u8
+    set_alien(mut s, 17u8, true)
+    assert aliens_alive(s) == ALIENS
+}
+
+test "la caja del marciano sale de su fila y columna" {
+    let s = State {}
+    let b = alien_box(s, 0u8)
+    assert b.is_some()
+    if b is .Some((x, y, w, h)) {
+        assert x == 188i32
+        assert y == 80i32
+        assert w == ALIEN_W
+        assert h == ALIEN_H
+    }
+    if alien_box(s, 12u8) is .Some((x, y, _, _)) {
+        assert x == 188i32 + 40i32
+        assert y == 80i32 + 24i32
+    }
+}
+
+test "la puntuación depende de la fila: 30/20/10" {
+    assert alien_points(0u8) == 30u32
+    assert alien_points(11u8) == 20u32
+    assert alien_points(22u8) == 20u32
+    assert alien_points(33u8) == 10u32
+    assert alien_points(54u8) == 10u32
+}
+
+test "la rejilla del búnker indexa celdas sin pisarse entre búnkeres" {
+    let s = State {}
+    let (w0, b0) = shield_bit(0u8, 0u8, 0u8)
+    let (w3, b3) = shield_bit(3u8, 21u8, 15u8)
+    assert w0 == 0u64 && b0 == 0u64
+    assert w3 == 21u64
+    assert shield_cell(s, 1u8, 5u8, 5u8) == shield_cell(s, 1u8, 5u8, 5u8)
+}
+
+test "las cajas se solapan solo cuando deben" {
+    assert overlaps((0i32, 0i32, 10i32, 10i32), (5i32, 5i32, 10i32, 10i32))
+    assert !overlaps((0i32, 0i32, 10i32, 10i32), (10i32, 0i32, 10i32, 10i32))
+    assert !overlaps((0i32, 0i32, 10i32, 10i32), (0i32, 20i32, 10i32, 10i32))
+}

@@ -1,0 +1,327 @@
+/// Reglas del juego: movimiento del cañón, disparos, formación, búnkeres, vidas y oleadas.
+/// Todo entero y con PRNG explícito: un tick = una llamada a `step`.
+namespace invaders
+
+/// Partida nueva con la semilla dada.
+pub fn reset(mut s: State, seed: u32) {
+    s = State {}
+    s.rng = if seed == 0u32 { 1u32 } else { seed }
+    build_shields(mut s)
+    s.timer = READY_TICKS
+    s.status = ST_READY
+}
+
+/// Un tick de simulación (1/30 s).
+pub fn step(mut s: State, keys: u32) {
+    s.tick += 1u32
+    s.anim += 1u8
+    if s.anim >= ANIM_TICKS {
+        s.anim = 0u8
+        s.frame = 1u8 - s.frame
+    }
+
+    if s.status == ST_READY {
+        if s.timer > 0u16 {
+            s.timer -= 1u16
+        } else {
+            s.status = ST_PLAY
+        }
+        return
+    }
+    if s.status == ST_OVER {
+        if (keys & KEY_START) != 0u32 { reset(mut s, s.rng) }
+        return
+    }
+
+    player_move(mut s, keys)
+    fire(mut s, keys)
+    move_shot(mut s)
+    shot_hits_alien(mut s)
+    shot_hits_shield(mut s)
+    march(mut s)
+    enemy_fire(mut s)
+    move_enemy_shots(mut s)
+    enemy_shot_hits(mut s)
+    respawn(mut s)
+
+    if aliens_alive(s) == 0u8 { next_wave(mut s) }
+    if landing(s) { s.status = ST_OVER }
+}
+
+// --- Búnkeres ---------------------------------------------------------------
+
+/// Silueta del búnker: esquinas superiores redondeadas y puerta en el centro de la base.
+fn shield_shape(cx: u8, cy: u8) -> bool {
+    if cy == 0u8 { return cx >= 6u8 && cx <= 15u8 }
+    if cy == 1u8 { return cx >= 4u8 && cx <= 17u8 }
+    if cy == 2u8 { return cx >= 3u8 && cx <= 18u8 }
+    if cy == 3u8 { return cx >= 2u8 && cx <= 19u8 }
+    if cy == 4u8 { return cx >= 1u8 && cx <= 20u8 }
+    if cy >= 14u8 && cx >= 10u8 && cx <= 11u8 { return false }
+    true
+}
+
+fn build_shields(mut s: State) {
+    for b in 0..BUNKERS {
+        for cy in 0..SHIELD_ROWS {
+            for cx in 0..SHIELD_COLS {
+                set_shield_cell(mut s, b, cx, cy, shield_shape(cx, cy))
+            }
+        }
+    }
+}
+
+/// Destruye un bloque de 3 × 3 celdas centrado en el impacto, recortado a la rejilla.
+pub fn damage_shield(mut s: State, b: u8, cx: u8, cy: u8) {
+    for dy in 0..3u8 {
+        for dx in 0..3u8 {
+            let x = cx.to_i32() + dx.to_i32() - 1i32
+            let y = cy.to_i32() + dy.to_i32() - 1i32
+            if x >= 0i32 && y >= 0i32
+                && x < SHIELD_COLS.to_i32() && y < SHIELD_ROWS.to_i32() {
+                set_shield_cell(mut s, b, x.to_u8(), y.to_u8(), false)
+            }
+        }
+    }
+}
+
+/// Búnker cuyo rectángulo solapa la caja dada, si alguno.
+fn shield_at(box: (i32, i32, i32, i32)) -> Option<u8> {
+    for b in 0..BUNKERS {
+        let (ox, oy) = shield_origin(b)
+        if overlaps(box, (ox, oy, SHIELD_W, SHIELD_H)) { return Option.Some(b) }
+    }
+    Option.None
+}
+
+/// Celda del búnker bajo un punto en píxeles.
+fn cell_at(b: u8, x: i32, y: i32) -> (u8, u8) {
+    let (ox, oy) = shield_origin(b)
+    let cx = (x - ox) / CELL
+    let cy = (y - oy) / CELL
+    (cx.to_u8(), cy.to_u8())
+}
+
+/// Si la caja toca alguna celda viva del búnker, devuelve el punto de impacto.
+pub fn shield_collision(s: State, box: (i32, i32, i32, i32)) -> Option<(u8, u8, u8)> {
+    if shield_at(box) is .Some(b) {
+        let (x, y, w, h) = box
+        for py in y..(y + h) {
+            for px in x..(x + w) {
+                let (cx, cy) = cell_at(b, px, py)
+                if cx < SHIELD_COLS && cy < SHIELD_ROWS && shield_cell(s, b, cx, cy) {
+                    return Option.Some((b, cx, cy))
+                }
+            }
+        }
+    }
+    Option.None
+}
+
+// --- Jugador ----------------------------------------------------------------
+
+fn player_move(mut s: State, keys: u32) {
+    if !s.player_alive { return }
+    let max = (W - PLAYER_W) * SUB
+    if (keys & KEY_LEFT) != 0u32 {
+        s.player_x = std.num.max(0i32, s.player_x - PLAYER_SPEED)
+    }
+    if (keys & KEY_RIGHT) != 0u32 {
+        s.player_x = std.num.min(max, s.player_x + PLAYER_SPEED)
+    }
+}
+
+fn fire(mut s: State, keys: u32) {
+    if !s.player_alive || s.shot.active { return }
+    if (keys & KEY_FIRE) == 0u32 { return }
+    s.shot.active = true
+    s.shot.x = s.player_x + (PLAYER_W / 2i32) * SUB
+    s.shot.y = (PLAYER_Y - SHOT_H) * SUB
+}
+
+fn move_shot(mut s: State) {
+    if !s.shot.active { return }
+    s.shot.y -= SHOT_SPEED
+    if s.shot.y < 0i32 { s.shot.active = false }
+}
+
+fn shot_box(s: State) -> (i32, i32, i32, i32) {
+    (s.shot.x / SUB, s.shot.y / SUB, SHOT_W, SHOT_H)
+}
+
+fn shot_hits_alien(mut s: State) {
+    if !s.shot.active { return }
+    let box = shot_box(s)
+    for i in 0..ALIENS {
+        if alien_box(s, i) is .Some(ab) {
+            if overlaps(box, ab) {
+                set_alien(mut s, i, false)
+                s.score += alien_points(i)
+                s.shot.active = false
+                return
+            }
+        }
+    }
+}
+
+fn shot_hits_shield(mut s: State) {
+    if !s.shot.active { return }
+    if shield_collision(s, shot_box(s)) is .Some((b, cx, cy)) {
+        damage_shield(mut s, b, cx, cy)
+        s.shot.active = false
+    }
+}
+
+fn respawn(mut s: State) {
+    if s.player_alive { return }
+    if s.player_respawn > 0u16 {
+        s.player_respawn -= 1u16
+    } else {
+        s.player_alive = true
+        s.player_x = (W / 2i32 - PLAYER_W / 2i32) * SUB
+    }
+}
+
+// --- Formación --------------------------------------------------------------
+
+/// Subpíxeles extra de velocidad por cada marciano muerto (hasta 8 px/tick).
+fn march_bonus(alive: u8) -> i32 {
+    let dead = (ALIENS - alive).to_i32()
+    (dead * 64i32) / ALIENS.to_i32()
+}
+
+pub fn march_speed(s: State) -> i32 {
+    let base = MARCH_BASE + (s.wave.to_i32() - 1i32) * MARCH_PER_WAVE
+    base + march_bonus(aliens_alive(s))
+}
+
+fn march(mut s: State) {
+    s.fx += s.dir.to_i32() * march_speed(s)
+    let left = s.fx / SUB
+    let right = left + (COLS.to_i32() - 1i32) * PITCH_X + ALIEN_W
+    if left < BORDER {
+        s.fx = BORDER * SUB
+        s.dir = 1i8
+        s.fy += DESCENT
+    } else if right > W - BORDER {
+        s.fx = (W - BORDER - (COLS.to_i32() - 1i32) * PITCH_X - ALIEN_W) * SUB
+        s.dir = -1i8
+        s.fy += DESCENT
+    }
+}
+
+fn landing(s: State) -> bool {
+    let bottom = s.fy + (ROWS.to_i32() - 1i32) * PITCH_Y * SUB + ALIEN_H * SUB
+    bottom >= LANDING_Y
+}
+
+fn next_wave(mut s: State) {
+    s.wave += 1u16
+    s.aliens[0u64] = 0x7FFF_FFFF_FFFF_FFu64
+    s.fx = FORM_X0
+    s.fy = FORM_Y0
+    s.dir = 1i8
+    s.frame = 0u8
+    s.shot = Bullet {}
+    s.shots = [Bullet {}, Bullet {}, Bullet {}]
+    build_shields(mut s)
+}
+
+// --- Fuego enemigo ----------------------------------------------------------
+
+fn free_shot_slot(s: State) -> Option<u64> {
+    for i in 0..ESHOTS {
+        if !s.shots[i].active { return Option.Some(i) }
+    }
+    Option.None
+}
+
+fn lowest_in_col(s: State, col: u8) -> Option<u8> {
+    for k in 0..ROWS {
+        let row = ROWS - 1u8 - k
+        let i = row * COLS + col
+        if alien_alive(s, i) { return Option.Some(i) }
+    }
+    Option.None
+}
+
+fn enemy_fire(mut s: State) {
+    let threshold = 12u32 + s.wave.to_u32() * 4u32
+    s.rng = next(s.rng)
+    if below(s.rng, 1000u32) >= threshold { return }
+    if free_shot_slot(s) is .None { return }
+    s.rng = next(s.rng)
+    let col = below(s.rng, COLS.to_u32()).to_u8()
+    if lowest_in_col(s, col) is .Some(i) {
+        if alien_box(s, i) is .Some((ax, ay, aw, _)) {
+            let slot = free_shot_slot(s)
+            if slot is .Some(k) {
+                s.shots[k].active = true
+                s.shots[k].x = (ax + aw / 2i32) * SUB
+                s.shots[k].y = (ay + ALIEN_H) * SUB
+            }
+        }
+    }
+}
+
+fn move_enemy_shots(mut s: State) {
+    for i in 0..ESHOTS {
+        if s.shots[i].active {
+            s.shots[i].y += ESHOT_SPEED
+            if s.shots[i].y > H * SUB { s.shots[i].active = false }
+        }
+    }
+}
+
+fn enemy_shot_hits(mut s: State) {
+    for i in 0..ESHOTS {
+        if !s.shots[i].active { continue }
+        let b = s.shots[i]
+        let box = (b.x / SUB, b.y / SUB, ESHOT_W, ESHOT_H)
+        if s.player_alive && overlaps(box, player_box(s)) {
+            s.shots[i].active = false
+            hurt_player(mut s)
+            continue
+        }
+        if shield_collision(s, box) is .Some((bk, cx, cy)) {
+            damage_shield(mut s, bk, cx, cy)
+            s.shots[i].active = false
+        }
+    }
+}
+
+fn hurt_player(mut s: State) {
+    if s.lives > 0u8 { s.lives -= 1u8 }
+    s.player_alive = false
+    s.player_respawn = RESPAWN_TICKS
+    for i in 0..ESHOTS { s.shots[i].active = false }
+    if s.lives == 0u8 { s.status = ST_OVER }
+}
+
+// --- Huella determinista ----------------------------------------------------
+
+/// FNV-1a sobre todo el estado. Dos partidas con el mismo guion dan el mismo hash.
+pub fn hash(s: State) -> u64 {
+    let h = 0xCBF2_9CE4_8422_2325u64
+    let p = 0x0000_0100_0000_01B3u64
+    h = (h ^ s.status.to_u64()).wrapping_mul(p)
+    h = (h ^ s.lives.to_u64()).wrapping_mul(p)
+    h = (h ^ s.score.to_u64()).wrapping_mul(p)
+    h = (h ^ s.wave.to_u64()).wrapping_mul(p)
+    h = (h ^ s.tick.to_u64()).wrapping_mul(p)
+    h = (h ^ s.fx.to_u64()).wrapping_mul(p)
+    h = (h ^ s.fy.to_u64()).wrapping_mul(p)
+    h = (h ^ s.dir.to_u64()).wrapping_mul(p)
+    h = (h ^ s.player_x.to_u64()).wrapping_mul(p)
+    h = (h ^ s.aliens[0u64]).wrapping_mul(p)
+    h = (h ^ s.shot.x.to_u64()).wrapping_mul(p)
+    h = (h ^ s.shot.y.to_u64()).wrapping_mul(p)
+    for i in 0..ESHOTS {
+        h = (h ^ s.shots[i].x.to_u64()).wrapping_mul(p)
+        h = (h ^ s.shots[i].y.to_u64()).wrapping_mul(p)
+    }
+    for i in 0..24u64 {
+        h = (h ^ s.shields[i]).wrapping_mul(p)
+    }
+    h
+}

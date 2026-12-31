@@ -1,0 +1,218 @@
+/// Entidades y constantes del juego. Todo en enteros: posiciones y velocidades en
+/// subpíxeles de 1/8 px (`SUB`), de modo que la simulación es reproducible bit a bit.
+namespace invaders
+
+/// Ancho lógico del framebuffer, en píxeles.
+pub const W: i32 = 800i32
+/// Alto lógico del framebuffer, en píxeles.
+pub const H: i32 = 600i32
+/// Subpíxeles por píxel.
+pub const SUB: i32 = 8i32
+/// Bytes del framebuffer RGBA.
+pub const FRAME_LEN: u32 = 1_920_000u32
+
+// --- Jugador ---
+pub const PLAYER_W: i32 = 24i32
+pub const PLAYER_H: i32 = 16i32
+pub const PLAYER_Y: i32 = 548i32
+pub const PLAYER_SPEED: i32 = 4i32 * SUB
+
+// --- Bala propia ---
+pub const SHOT_W: i32 = 3i32
+pub const SHOT_H: i32 = 12i32
+pub const SHOT_SPEED: i32 = 12i32 * SUB
+
+// --- Bala enemiga ---
+pub const ESHOT_W: i32 = 3i32
+pub const ESHOT_H: i32 = 10i32
+pub const ESHOT_SPEED: i32 = 5i32 * SUB
+pub const ESHOTS: u64 = 3u64
+
+// --- Formación ---
+pub const ROWS: u8 = 5u8
+pub const COLS: u8 = 11u8
+pub const ALIENS: u8 = 55u8
+pub const ALIEN_W: i32 = 24i32
+pub const ALIEN_H: i32 = 16i32
+pub const PITCH_X: i32 = 40i32
+pub const PITCH_Y: i32 = 24i32
+pub const FORM_X0: i32 = 188i32 * SUB
+pub const FORM_Y0: i32 = 80i32 * SUB
+pub const MARCH_BASE: i32 = 1i32 * SUB
+pub const MARCH_PER_WAVE: i32 = 2i32
+pub const DESCENT: i32 = 16i32 * SUB
+pub const BORDER: i32 = 8i32
+pub const LANDING_Y: i32 = 500i32 * SUB
+
+// --- Búnkeres ---
+pub const BUNKERS: u8 = 4u8
+pub const SHIELD_COLS: u8 = 22u8
+pub const SHIELD_ROWS: u8 = 16u8
+pub const CELL: i32 = 4i32
+pub const SHIELD_W: i32 = SHIELD_COLS.to_i32() * CELL
+pub const SHIELD_H: i32 = SHIELD_ROWS.to_i32() * CELL
+pub const SHIELD_Y: i32 = 470i32
+pub const SHIELD_X0: i32 = 86i32
+pub const SHIELD_SPACING: i32 = 180i32
+/// Palabras de 64 bits por búnker: 22 × 16 = 352 celdas → 6 palabras (384 bits).
+pub const SHIELD_WORDS: u8 = 6u8
+
+// --- Tiempos ---
+pub const READY_TICKS: u16 = 60u16
+pub const RESPAWN_TICKS: u16 = 60u16
+pub const ANIM_TICKS: u8 = 8u8
+
+// --- Estados ---
+pub const ST_READY: u8 = 0u8
+pub const ST_PLAY: u8 = 1u8
+pub const ST_OVER: u8 = 2u8
+
+// --- Entrada (bitmask del host) ---
+pub const KEY_LEFT: u32 = 1u32
+pub const KEY_RIGHT: u32 = 2u32
+pub const KEY_FIRE: u32 = 4u32
+pub const KEY_START: u32 = 8u32
+
+/// Color empaquetado 0xRRGGBB.
+pub const C_BG: u32 = 0x000000u32
+pub const C_PLAYER: u32 = 0x3CE03Cu32
+pub const C_SQUID: u32 = 0x38E0E0u32
+pub const C_CRAB: u32 = 0xE0D040u32
+pub const C_OCTO: u32 = 0xE060C0u32
+pub const C_SHIELD: u32 = 0x30C050u32
+pub const C_SHOT: u32 = 0xFFFFFFu32
+pub const C_ESHOT: u32 = 0xFF8060u32
+pub const C_TEXT: u32 = 0xD0D0D0u32
+pub const C_ALERT: u32 = 0xFF4040u32
+
+/// Proyectil: posición en subpíxeles de la esquina superior izquierda.
+@repr(C)
+@derive(Copy)
+pub struct Bullet {
+    pub active: bool = false
+    pub x: i32 = 0i32
+    pub y: i32 = 0i32
+}
+
+/// Estado completo de la partida. Vive en memoria wasm y el host lo pasa por puntero.
+@repr(C)
+pub struct State {
+    pub status: u8 = 0u8
+    pub lives: u8 = 3u8
+    pub wave: u16 = 1u16
+    pub timer: u16 = 60u16
+    pub score: u32 = 0u32
+    pub rng: u32 = 1u32
+    pub tick: u32 = 0u32
+    pub player_x: i32 = 3104i32
+    pub player_alive: bool = true
+    pub player_respawn: u16 = 0u16
+    pub fx: i32 = 1504i32
+    pub fy: i32 = 640i32
+    pub dir: i8 = 1i8
+    pub frame: u8 = 0u8
+    pub anim: u8 = 0u8
+    /// Bitmask de marcianos vivos: bit `fila * 11 + columna`.
+    pub aliens: [u64; 1] = [0x7FFF_FFFF_FFFF_FFu64]
+    pub shot: Bullet = Bullet {}
+    pub shots: [Bullet; 3] = [Bullet {}, Bullet {}, Bullet {}]
+    /// Rejilla de los cuatro búnkeres: 6 palabras u64 por búnker.
+    pub shields: [u64; 24] = [
+        0u64, 0u64, 0u64, 0u64, 0u64, 0u64,
+        0u64, 0u64, 0u64, 0u64, 0u64, 0u64,
+        0u64, 0u64, 0u64, 0u64, 0u64, 0u64,
+        0u64, 0u64, 0u64, 0u64, 0u64, 0u64,
+    ]
+}
+
+/// Caja de colisión del jugador en píxeles: (x, y, ancho, alto).
+pub fn player_box(s: State) -> (i32, i32, i32, i32) {
+    ((s.player_x / SUB), PLAYER_Y, PLAYER_W, PLAYER_H)
+}
+
+/// Caja de un marciano en píxeles, o `None` si ya está muerto.
+pub fn alien_box(s: State, i: u8) -> Option<(i32, i32, i32, i32)> {
+    if !alien_alive(s, i) { return Option.None }
+    let row = i / COLS
+    let col = i % COLS
+    let x = (s.fx / SUB) + col.to_i32() * PITCH_X
+    let y = (s.fy / SUB) + row.to_i32() * PITCH_Y
+    Option.Some((x, y, ALIEN_W, ALIEN_H))
+}
+
+pub fn alien_alive(s: State, i: u8) -> bool {
+    let bit = (s.aliens[0u64] >> i.to_u64()) & 1u64
+    bit == 1u64
+}
+
+pub fn set_alien(mut s: State, i: u8, alive: bool) {
+    let mask = 1u64 << i.to_u64()
+    if alive {
+        s.aliens[0u64] = s.aliens[0u64] | mask
+    } else {
+        s.aliens[0u64] = s.aliens[0u64] & (mask ^ std.u64.MAX)
+    }
+}
+
+/// Cuántos marcianos siguen vivos.
+pub fn aliens_alive(s: State) -> u8 {
+    s.aliens[0u64].popcount().to_u8()
+}
+
+/// Puntos que vale un marciano según su fila: 30 arriba, 20 en medio, 10 abajo.
+pub fn alien_points(i: u8) -> u32 {
+    match i / COLS {
+        0u8 => 30u32,
+        1u8 => 20u32,
+        2u8 => 20u32,
+        _ => 10u32,
+    }
+}
+
+/// Color del marciano según su fila.
+pub fn alien_color(i: u8) -> u32 {
+    match i / COLS {
+        0u8 => C_SQUID,
+        1u8 => C_CRAB,
+        2u8 => C_CRAB,
+        _ => C_OCTO,
+    }
+}
+
+/// Esquina superior izquierda del búnker `b` en píxeles.
+pub fn shield_origin(b: u8) -> (i32, i32) {
+    (SHIELD_X0 + b.to_i32() * SHIELD_SPACING, SHIELD_Y)
+}
+
+/// Índice global de palabra y bit de una celda del búnker.
+pub fn shield_bit(b: u8, cx: u8, cy: u8) -> (u64, u64) {
+    let idx = b.to_u64() * 352u64 + cy.to_u64() * SHIELD_COLS.to_u64() + cx.to_u64()
+    (idx / 64u64, idx % 64u64)
+}
+
+pub fn shield_cell(s: State, b: u8, cx: u8, cy: u8) -> bool {
+    let (word, bit) = shield_bit(b, cx, cy)
+    ((s.shields[word] >> bit) & 1u64) == 1u64
+}
+
+pub fn set_shield_cell(mut s: State, b: u8, cx: u8, cy: u8, alive: bool) {
+    let (word, bit) = shield_bit(b, cx, cy)
+    let mask = 1u64 << bit
+    if alive {
+        s.shields[word] = s.shields[word] | mask
+    } else {
+        s.shields[word] = s.shields[word] & (mask ^ std.u64.MAX)
+    }
+}
+
+/// Caja de una celda del búnker en píxeles.
+pub fn cell_box(b: u8, cx: u8, cy: u8) -> (i32, i32, i32, i32) {
+    let (ox, oy) = shield_origin(b)
+    (ox + cx.to_i32() * CELL, oy + cy.to_i32() * CELL, CELL, CELL)
+}
+
+pub fn overlaps(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+    let (ax, ay, aw, ah) = a
+    let (bx, by, bw, bh) = b
+    ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
+}

@@ -1,0 +1,49 @@
+/// Exports WebAssembly del juego. El host asigna el estado y el framebuffer con
+/// `blood_alloc`, llama a `inv_init` una vez y desde ahí alterna `inv_step` e `inv_render`.
+namespace invaders
+
+/// Bytes que necesita el struct `State`; el host debe reservarlos antes de `inv_init`.
+@export("inv_state_size")
+pub fn inv_state_size() -> u32 {
+    std.mem.size_of<State>().to_u32()
+}
+
+/// Partida nueva con la semilla dada.
+@export("inv_init")
+pub fn inv_init(mut s: State, seed: u32) {
+    reset(mut s, seed)
+}
+
+/// Un tick de simulación con el bitmask de teclas. Devuelve el estado (0 listo, 1 jugando, 2 fin).
+@export("inv_step")
+pub fn inv_step(mut s: State, keys: u32) -> u32 {
+    step(mut s, keys)
+    s.status.to_u32()
+}
+
+/// Pinta la partida en el framebuffer RGBA que pasa el host.
+@export("inv_render")
+pub fn inv_render(s: State, mut fb: [u8]) {
+    draw(mut fb, s)
+}
+
+/// Bytes del framebuffer (800 × 600 × 4).
+@export("inv_frame_len")
+pub fn inv_frame_len() -> u32 { FRAME_LEN }
+
+/// Marcador empaquetado para el HUD:
+/// bits 0..32 puntuación · 32..40 vidas · 40..48 estado · 48..56 oleada · 56..64 marcianos vivos.
+@export("inv_hud")
+pub fn inv_hud(s: State) -> u64 {
+    s.score.to_u64()
+        | (s.lives.to_u64() << 32u64)
+        | (s.status.to_u64() << 40u64)
+        | (s.wave.to_u64() << 48u64)
+        | (aliens_alive(s).to_u64() << 56u64)
+}
+
+/// Huella FNV-1a del estado: sirve para verificar que una partida grabada se reproduce igual.
+@export("inv_hash")
+pub fn inv_hash(s: State) -> u64 { hash(s) }
+
+pub fn main() -> u8 { 0u8 }

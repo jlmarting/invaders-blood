@@ -1,0 +1,179 @@
+namespace invaders
+
+/// Partida nueva con la semilla dada.
+fn fresh(seed: u32) -> State {
+    let s = State {}
+    reset(mut s, seed)
+    s
+}
+
+/// Partida ya en juego (pasado el aviso de READY).
+fn playing(seed: u32) -> State {
+    let s = fresh(seed)
+    for k in 0..70 { let _ = k; step(mut s, 0u32) }
+    s
+}
+
+fn clear_aliens(mut s: State) {
+    for i in 0..ALIENS { set_alien(mut s, i, false) }
+}
+
+test "tras READY la partida pasa a jugando y el canon responde" {
+    let s = fresh(1u32)
+    assert s.status == ST_READY
+    for k in 0..61 { let _ = k; step(mut s, 0u32) }
+    assert s.status == ST_PLAY
+}
+
+test "el canon se mueve 4 px por tick y se para en las paredes" {
+    let s = playing(1u32)
+    let x0 = s.player_x
+    step(mut s, KEY_LEFT)
+    assert s.player_x == x0 - 4i32 * SUB
+    step(mut s, KEY_RIGHT)
+    assert s.player_x == x0
+    for k in 0..400 { let _ = k; step(mut s, KEY_LEFT) }
+    assert s.player_x == 0i32
+    for k in 0..400 { let _ = k; step(mut s, KEY_RIGHT) }
+    assert s.player_x == (W - PLAYER_W) * SUB
+}
+
+test "solo hay una bala propia en vuelo" {
+    let s = playing(1u32)
+    step(mut s, KEY_FIRE)
+    assert s.shot.active
+    let x = s.shot.x
+    let y = s.shot.y
+    step(mut s, KEY_FIRE)
+    assert s.shot.active
+    assert s.shot.x == x
+    assert s.shot.y == y - SHOT_SPEED
+}
+
+test "la bala sale por arriba y libera el disparo" {
+    let s = playing(1u32)
+    step(mut s, KEY_FIRE)
+    for k in 0..60 { let _ = k; step(mut s, 0u32) }
+    assert !s.shot.active
+    step(mut s, KEY_FIRE)
+    assert s.shot.active
+}
+
+test "la formacion avanza, invierte en el borde y desciende" {
+    let s = playing(1u32)
+    let fx0 = s.fx
+    let fy0 = s.fy
+    step(mut s, 0u32)
+    assert s.fx > fx0
+    assert s.dir == 1i8
+    for k in 0..400 { let _ = k; step(mut s, 0u32) }
+    assert s.fy > fy0
+}
+
+test "la formacion acelera conforme quedan menos marcianos" {
+    let full = playing(1u32)
+    let thin = playing(1u32)
+    for i in 0..50u8 { set_alien(mut thin, i, false) }
+    assert march_speed(thin) > march_speed(full)
+    let one = playing(1u32)
+    for i in 0..54u8 { set_alien(mut one, i, false) }
+    assert march_speed(one) > march_speed(thin)
+}
+
+test "impacto mata el marciano, suma puntos y libera la bala" {
+    let s = playing(1u32)
+    assert alien_alive(s, 0u8)
+    let (ax, ay, aw, _) = alien_box(s, 0u8).unwrap_or((0i32, 0i32, 0i32, 0i32))
+    s.shot.active = true
+    s.shot.x = (ax + aw / 2i32) * SUB
+    s.shot.y = (ay + 20i32) * SUB
+    step(mut s, 0u32)
+    assert !alien_alive(s, 0u8)
+    assert s.score == 30u32
+    assert !s.shot.active
+    assert aliens_alive(s) == ALIENS - 1u8
+}
+
+test "limpiar la oleada sube wave, repone marcianos y reconstruye bunkeres" {
+    let s = playing(1u32)
+    damage_shield(mut s, 0u8, 10u8, 10u8)
+    assert !shield_cell(s, 0u8, 10u8, 10u8)
+    clear_aliens(mut s)
+    step(mut s, 0u32)
+    assert s.wave == 2u16
+    assert aliens_alive(s) == ALIENS
+    assert shield_cell(s, 0u8, 10u8, 10u8)
+}
+
+test "el impacto abre un hueco de 3x3 celdas y la bala pasa por el" {
+    let s = playing(1u32)
+    assert shield_cell(s, 0u8, 10u8, 10u8)
+    damage_shield(mut s, 0u8, 10u8, 10u8)
+    assert !shield_cell(s, 0u8, 10u8, 10u8)
+    assert !shield_cell(s, 0u8, 9u8, 9u8)
+    assert !shield_cell(s, 0u8, 11u8, 11u8)
+    assert shield_cell(s, 0u8, 13u8, 13u8)
+    // Un hueco vertical de una celda de ancho sigue bloqueando: se abre a lo ancho.
+    let (ox, oy) = shield_origin(1u8)
+    let box = (ox + 40i32, oy + 40i32, 3i32, 6i32)
+    assert shield_collision(s, box) is .Some((1u8, 10u8, 10u8))
+    damage_shield(mut s, 1u8, 10u8, 10u8)
+    assert shield_collision(s, box) is .None
+}
+
+test "la bala enemiga quita vida y el canon reaparece tras 60 ticks" {
+    let s = playing(1u32)
+    let lives0 = s.lives
+    s.shots[0u64].active = true
+    s.shots[0u64].x = s.player_x
+    s.shots[0u64].y = (PLAYER_Y - 2i32) * SUB
+    step(mut s, 0u32)
+    assert s.lives == lives0 - 1u8
+    assert !s.player_alive
+    for k in 0..61 { let _ = k; step(mut s, 0u32) }
+    assert s.player_alive
+}
+
+test "tres impactos dejan la partida en fin y R la reinicia" {
+    let s = playing(1u32)
+    for round in 0..3u32 {
+        let _ = round
+        s.shots[0u64].active = true
+        s.shots[0u64].x = s.player_x
+        s.shots[0u64].y = (PLAYER_Y - 2i32) * SUB
+        step(mut s, 0u32)
+        for k in 0..61 { let _ = k; step(mut s, 0u32) }
+    }
+    assert s.lives == 0u8
+    assert s.status == ST_OVER
+    step(mut s, KEY_START)
+    assert s.status == ST_READY
+    assert s.lives == 3u8
+}
+
+test "si la formacion llega abajo la partida termina" {
+    let s = playing(1u32)
+    s.fy = 400i32 * SUB
+    step(mut s, 0u32)
+    assert s.status == ST_OVER
+}
+
+test "600 ticks con el mismo guion dan el mismo hash" {
+    let a = playing(99u32)
+    let b = playing(99u32)
+    let script: [u32; 8] = [0u32, KEY_LEFT, KEY_FIRE, 0u32, KEY_RIGHT, KEY_FIRE, KEY_LEFT, 0u32]
+    for k in 0..600u32 {
+        let key = script[(k % 8u32).to_u64()]
+        step(mut a, key)
+        step(mut b, key)
+    }
+    assert hash(a) == hash(b)
+    assert a.tick == b.tick
+}
+
+test "semillas distintas divergen y el estado deja de coincidir" {
+    let a = playing(1u32)
+    let b = playing(2u32)
+    for k in 0..600 { let _ = k; step(mut a, 0u32); step(mut b, 0u32) }
+    assert hash(a) != hash(b)
+}

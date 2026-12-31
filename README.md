@@ -1,0 +1,78 @@
+# invaders-blood
+
+Space Invaders experimental escrito entero en [Blood](https://blood-lang.org) y compilado a
+WebAssembly. El navegador solo aporta canvas, teclado y reloj: la simulación, las colisiones y el
+dibujo (framebuffer RGBA de 800 × 600) ocurren dentro del módulo `game.wasm`.
+
+## Requisitos
+
+| Pieza | Versión usada | Dónde |
+|---|---|---|
+| Blood | **0.0.22** (fijada) | `~/.blood/bin/blood` |
+| clang con target `wasm32` | 18 | `clang` |
+| `wasm-ld` | 18 | `/usr/bin/wasm-ld` |
+
+Blood es pre-alpha: la versión con la que compila este repo es la 0.0.22. Una versión distinta
+puede rechazar sintaxis o cambiar el ABI.
+
+## Jugar
+
+```sh
+make serve      # compila y sirve web/ en http://localhost:8080
+```
+
+Controles: **← →** (o A/D) mover, **espacio** (o W/↑) disparar, **R** reiniciar al terminar.
+El récord se guarda en `localStorage`.
+
+## Cómo está hecho
+
+```text
+web/index.html ──► web/host.js ──► web/game.wasm (Blood)
+                     · teclado → bitmask
+                     · acumulador de 30 Hz fijos
+                     · putImageData del framebuffer y escalado con CSS
+                     · récord en localStorage
+```
+
+| Fichero | Responsabilidad |
+|---|---|
+| `src/entities.blood` | Struct `State` (`@repr(C)`), constantes y geometría de colisión |
+| `src/rng.blood` | xorshift32 determinista |
+| `src/game.blood` | Reglas: cañón, disparos, formación, búnkeres, vidas, oleadas, hash de estado |
+| `src/render.blood` | Framebuffer RGBA, rectángulos, sprites de bits y fuente 5 × 7 |
+| `src/main.blood` | Los seis exports WebAssembly |
+
+### ABI
+
+El host reserva dos bloques con `blood_alloc` y pasa sus punteros:
+
+| Export | Firma | Qué hace |
+|---|---|---|
+| `inv_state_size()` | `-> u32` | Bytes que ocupa `State` (288 en 0.0.22) |
+| `inv_init(state, seed)` | `State*, u32` | Partida nueva |
+| `inv_step(state, keys)` | `State*, u32 -> u32` | Un tick de 1/30 s; devuelve el estado |
+| `inv_render(state, fb)` | `State*, [u8]` | Pinta el framebuffer RGBA |
+| `inv_frame_len()` | `-> u32` | 1 920 000 bytes (800 × 600 × 4) |
+| `inv_hud(state)` | `State* -> u64` | Puntuación, vidas, estado, oleada y vivos empaquetados |
+
+`keys` es un bitmask: 1 izquierda, 2 derecha, 4 disparo, 8 start. El estado del juego es la única
+fuente de verdad; `host.js` no decide nada.
+
+### Determinismo
+
+Toda la simulación es entera, con posiciones en subpíxeles de 1/8 px y azar vía xorshift32 con
+semilla explícita. `game.hash(s)` (FNV-1a sobre el estado) permite comprobar que dos partidas con
+el mismo guion de teclas son idénticas; los tests lo verifican con 600 ticks.
+
+## Tests
+
+```sh
+make test     # blood test src/  (30 tests)
+make check    # blood check
+make lint     # blood lint
+make verify   # todo lo anterior + build wasm
+```
+
+## Licencia
+
+Sin decidir todavía.

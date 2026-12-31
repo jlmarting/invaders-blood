@@ -1,0 +1,19 @@
+namespace invaders
+
+test "xorshift32 es determinista, nunca devuelve cero y cambia con la semilla" {
+    let a = next(12345u32)
+    assert a == next(12345u32)
+    assert a != 0u32
+    assert next(1u32) != next(2u32)
+    assert next(0u32) != 0u32
+}
+
+test "below acota el resultado y reparte con semillas distintas" {
+    let i = 0u32
+    while i < 1000u32 {
+        assert below(i.wrapping_mul(2654435761u32), 11u32) < 11u32
+        i += 1u32
+    }
+    assert below(7u32, 0u32) == 0u32
+    assert below(7u32, 1u32) == 0u32
+}

@@ -1,0 +1,80 @@
+namespace invaders
+
+fn blank() -> Vec<u8> {
+    Vec.filled(FRAME_LEN.to_u64(), 0u8)
+}
+
+fn pixel(fb: [u8], x: i32, y: i32) -> (u8, u8, u8, u8) {
+    let p = (y.to_u64() * W.to_u64() + x.to_u64()) * 4u64
+    (fb[p], fb[p + 1u64], fb[p + 2u64], fb[p + 3u64])
+}
+
+test "clear deja todo el framebuffer opaco del color pedido" {
+    let fb = blank()
+    clear(mut fb.items.slice_mut(0u64, fb.len()), 0x102030u32)
+    assert fb.len() == FRAME_LEN.to_u64()
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 0i32, 0i32) == (0x10u8, 0x20u8, 0x30u8, 255u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), W - 1i32, H - 1i32) == (0x10u8, 0x20u8, 0x30u8, 255u8)
+}
+
+test "rect recorta en los cuatro bordes sin salirse del buffer" {
+    let fb = blank()
+    rect(mut fb.items.slice_mut(0u64, fb.len()), -4i32, -4i32, 8i32, 8i32, 0xFF0000u32)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 0i32, 0i32) == (255u8, 0u8, 0u8, 255u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 4i32, 4i32) == (0u8, 0u8, 0u8, 0u8)
+    rect(mut fb.items.slice_mut(0u64, fb.len()), W - 2i32, H - 2i32, 10i32, 10i32, 0x00FF00u32)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), W - 1i32, H - 1i32) == (0u8, 255u8, 0u8, 255u8)
+    rect(mut fb.items.slice_mut(0u64, fb.len()), W + 5i32, 10i32, 10i32, 10i32, 0xFFFFFFu32)
+}
+
+test "rect de ancho o alto cero no escribe nada" {
+    let fb = blank()
+    rect(mut fb.items.slice_mut(0u64, fb.len()), 10i32, 10i32, 0i32, 5i32, 0xFFFFFFu32)
+    rect(mut fb.items.slice_mut(0u64, fb.len()), 10i32, 10i32, 5i32, 0i32, 0xFFFFFFu32)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 10i32, 10i32) == (0u8, 0u8, 0u8, 0u8)
+}
+
+test "sprite pinta los bits altos en la columna correcta y escala 2" {
+    let fb = blank()
+    sprite(mut fb.items.slice_mut(0u64, fb.len()), [0x800u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16], 10i32, 20i32, 2i32, 0x00FF00u32)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 10i32, 20i32) == (0u8, 255u8, 0u8, 255u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 11i32, 21i32) == (0u8, 255u8, 0u8, 255u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 12i32, 20i32) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 10i32, 22i32) == (0u8, 0u8, 0u8, 0u8)
+}
+
+test "sprite usa el bit bajo para la ultima columna" {
+    let fb = blank()
+    sprite(mut fb.items.slice_mut(0u64, fb.len()), [0x001u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16], 0i32, 0i32, 1i32, 0xFFFFFFu32)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 11i32, 0i32) == (255u8, 255u8, 255u8, 255u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 10i32, 0i32) == (0u8, 0u8, 0u8, 0u8)
+}
+
+test "text dibuja digitos y deja hueco en el espacio" {
+    let fb = blank()
+    text(mut fb.items.slice_mut(0u64, fb.len()), 0i32, 0i32, "8 3", 1i32, 0xFFFFFFu32)
+    // El "8" tiene el trazo superior en la fila 0, columnas 1..=3.
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 1i32, 0i32) == (255u8, 255u8, 255u8, 255u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 0i32, 0i32) == (0u8, 0u8, 0u8, 0u8)
+    // El espacio ocupa 6 px: el "3" empieza en x = 12.
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 13i32, 0i32) == (255u8, 255u8, 255u8, 255u8)
+}
+
+test "number escribe ceros a la izquierda y respeta las cifras" {
+    let fb = blank()
+    number(mut fb.items.slice_mut(0u64, fb.len()), 0i32, 0i32, 42u32, 4u32, 1i32, 0xFFFFFFu32)
+    // Cuatro cifras: "0042"; la primera celda debe ser un cero con trazo superior.
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 1i32, 0i32) == (255u8, 255u8, 255u8, 255u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 0i32, 1i32) == (255u8, 255u8, 255u8, 255u8)
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 4i32, 0i32) == (0u8, 0u8, 0u8, 0u8)
+}
+
+test "draw pinta canon, bunker y marciano en sus cajas" {
+    let s = State {}
+    let fb = blank()
+    draw(mut fb.items.slice_mut(0u64, fb.len()), s)
+    // Cañón: fila inferior del sprite (0xfff) en el centro.
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 394i32, 560i32) == (0x3Cu8, 0xE0u8, 0x3Cu8, 255u8)
+    // Marciano de la fila 0: columna 3 de la segunda fila del sprite.
+    assert pixel(fb.items.slice_mut(0u64, fb.len()), 194i32, 82i32) == (0x38u8, 0xE0u8, 0xE0u8, 255u8)
+}

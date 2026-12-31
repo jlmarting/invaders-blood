@@ -1,0 +1,18 @@
+Package {
+    name: "invaders"
+    version: "0.1.0"
+    src: "src"
+    entry: "invaders.main"
+    caps: []
+    ffi: Ffi {
+        symbols: [
+            "inv_state_size"
+            "inv_init"
+            "inv_step"
+            "inv_render"
+            "inv_frame_len"
+            "inv_hud"
+            "inv_hash"
+        ]
+    }
+}
