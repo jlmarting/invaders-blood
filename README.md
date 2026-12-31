@@ -48,7 +48,8 @@ web/index.html ──► web/host.js ──► web/game.wasm (Blood)
 | `src/game.blood` | Orquesta el tick: menú, cañón, disparos, formación, oleada, fuego enemigo, eventos y hash |
 | `src/shields.blood` | Búnkeres: silueta, reconstrucción, daño y colisión por celdas |
 | `src/divers.blood` | Kamikazes: desacople de la formación, vuelo y choques |
-| `src/render.blood` | Framebuffer RGBA, rectángulos, sprites de bits y fuente 5 × 7 |
+| `src/render.blood` | Framebuffer RGBA, rectángulos, sprites de bits y fuente 5 × 7 (primitivas) |
+| `src/scene.blood` | Composición: capas del juego, HUD y menú, con su layout en constantes |
 | `src/main.blood` | Los ocho exports WebAssembly |
 | `web/audio.js` | Síntesis Web Audio de los eventos que emite Blood |
 

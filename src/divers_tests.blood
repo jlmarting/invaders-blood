@@ -1,0 +1,99 @@
+namespace invaders
+
+test "en agresivo se desacopla una columna de tres y apaga sus bits" {
+    let s = playing_mode(1u32, true)
+    let before = aliens_alive(s)
+    launch_dive(mut s)
+    assert divers_alive(s) == 3u8
+    assert aliens_alive(s) == before - 3u8
+    assert (take_events(mut s) & EV_DIVE) == EV_DIVE
+}
+
+test "en normal no se lanza ningun kamikaze" {
+    let s = playing_mode(1u32, false)
+    for k in 0..900 { let _ = k; step(mut s, 0u32) }
+    assert divers_alive(s) == 0u8
+}
+
+test "el kamikaze baja y deriva hacia el jugador" {
+    let s = playing_mode(1u32, true)
+    launch_dive(mut s)
+    let i = first_diver(s)
+    assert i < DIVERS
+    let x0 = s.divers[i].x
+    let y0 = s.divers[i].y
+    let d0 = std.num.max(s.player_x - x0, x0 - s.player_x)
+    step(mut s, 0u32)
+    assert s.divers[i].y == y0 + DIVE_SPEED
+    let d1 = std.num.max(s.player_x - s.divers[i].x, s.divers[i].x - s.player_x)
+    assert d1 <= d0
+}
+
+test "el kamikaze se derriba y da los puntos de su fila" {
+    let s = playing_mode(1u32, true)
+    launch_dive(mut s)
+    let i = first_diver(s)
+    let (dx, dy, _, _) = diver_box(s, i)
+    s.shot.active = true
+    s.shot.x = (dx + 12i32) * SUB
+    s.shot.y = (dy + 20i32) * SUB
+    let score0 = s.score
+    step(mut s, 0u32)
+    assert !s.divers[i].active
+    assert s.score > score0
+    assert (take_events(mut s) & EV_ALIEN_HIT) == EV_ALIEN_HIT
+}
+
+test "el kamikaze que choca con el bunker abre un boquete de 9x9" {
+    let s = playing_mode(1u32, true)
+    launch_dive(mut s)
+    let i = first_diver(s)
+    let (ox, oy) = shield_origin(0u8)
+    s.divers[i].x = (ox + 40i32) * SUB
+    s.divers[i].y = (oy + 36i32) * SUB
+    s.divers[i].vx = 0i32
+    step(mut s, 0u32)
+    assert !s.divers[i].active
+    assert (take_events(mut s) & EV_KAMIKAZE) == EV_KAMIKAZE
+    assert !shield_cell(s, 0u8, 10u8, 10u8)
+    assert !shield_cell(s, 0u8, 7u8, 7u8)
+    assert !shield_cell(s, 0u8, 13u8, 13u8)
+    assert shield_cell(s, 0u8, 20u8, 10u8)
+}
+
+test "el kamikaze que toca el canon quita una vida" {
+    let s = playing_mode(1u32, true)
+    launch_dive(mut s)
+    let i = first_diver(s)
+    s.divers[i].x = s.player_x
+    s.divers[i].y = (PLAYER_Y - 18i32) * SUB
+    s.divers[i].vx = 0i32
+    let lives0 = s.lives
+    step(mut s, 0u32)
+    assert !s.divers[i].active
+    assert s.lives == lives0 - 1u8
+    assert (take_events(mut s) & EV_KAMIKAZE) == EV_KAMIKAZE
+}
+
+test "el planificador lanza kamikazes tras su periodo" {
+    let s = playing_mode(1u32, true)
+    for k in 0..230 { let _ = k; step(mut s, 0u32) }
+    assert divers_alive(s) > 0u8
+}
+
+test "con una sola columna con vivos, todos los kamikazes salen de ella" {
+    let s = playing_mode(1u32, true)
+    for i in 0..ALIENS {
+        if (i % COLS) != 3u8 { set_alien(mut s, i, false) }
+    }
+    assert live_columns(s) == 1u8
+    assert nth_live_column(s, 0u8) == 3u8
+    let expected = (s.fx / SUB) + 3i32 * 40i32
+    launch_dive(mut s)
+    assert divers_alive(s) == 3u8
+    for i in 0..DIVERS {
+        if s.divers[i].active {
+            assert (s.divers[i].x / SUB) == expected
+        }
+    }
+}

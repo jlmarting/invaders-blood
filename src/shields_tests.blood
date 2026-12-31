@@ -1,0 +1,36 @@
+namespace invaders
+
+test "el impacto abre un hueco de 3x3 celdas y la bala pasa por el" {
+    let s = playing(1u32)
+    assert shield_cell(s, 0u8, 10u8, 10u8)
+    damage_shield(mut s, 0u8, 10u8, 10u8, BITE_SHOT)
+    assert !shield_cell(s, 0u8, 10u8, 10u8)
+    assert !shield_cell(s, 0u8, 9u8, 9u8)
+    assert !shield_cell(s, 0u8, 11u8, 11u8)
+    assert shield_cell(s, 0u8, 13u8, 13u8)
+    // Un hueco vertical de una celda de ancho sigue bloqueando: se abre a lo ancho.
+    let (ox, oy) = shield_origin(1u8)
+    let box = (ox + 40i32, oy + 40i32, 3i32, 6i32)
+    assert shield_collision(s, box) is .Some((1u8, 10u8, 10u8))
+    damage_shield(mut s, 1u8, 10u8, 10u8, BITE_SHOT)
+    assert shield_collision(s, box) is .None
+}
+
+test "una bala que roza la esquina del bunker solo toca esa celda" {
+    let s = playing(1u32)
+    let (ox, oy) = shield_origin(0u8)
+    // Esquina inferior derecha: solo cae dentro la celda (21, 15).
+    let box = (ox + SHIELD_W - 3i32, oy + SHIELD_H - 2i32, 3i32, 2i32)
+    assert shield_collision(s, box) is .Some((0u8, 21u8, 15u8))
+    damage_shield(mut s, 0u8, 21u8, 15u8, BITE_SHOT)
+    assert !shield_cell(s, 0u8, 21u8, 15u8)
+    assert !shield_cell(s, 0u8, 20u8, 14u8)
+    assert shield_cell(s, 0u8, 18u8, 14u8)
+}
+
+test "un AABB fuera de toda rejilla no colisiona" {
+    let s = playing(1u32)
+    let (ox, oy) = shield_origin(0u8)
+    assert shield_collision(s, (ox - 10i32, oy - 10i32, 4i32, 4i32)) is .None
+    assert shield_collision(s, (ox + SHIELD_W + 2i32, oy, 4i32, 4i32)) is .None
+}

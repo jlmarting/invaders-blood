@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.3.2] — 2026-12-31
+
+### Cambiado
+
+- `render.blood` separado en primitivas (framebuffer, rects, sprites, fuente) y `scene.blood`
+  (composición de capas, HUD y menú con su layout).
+- `game_tests.blood` de 404 a 311 líneas: los tests de búnkeres y de kamikazes viven en
+  `shields_tests.blood` y `divers_tests.blood`; los helpers de partida se comparten por namespace.
+
+### Medido
+
+- `inv_render` completo (1,92 MB de framebuffer) tarda **1,69 ms** por fotograma sobre los 33 ms de
+  presupuesto a 30 Hz. No se optimiza: no hay deuda que pagar.
+
 ## [0.3.1] — 2026-12-31
 
 ### Cambiado
